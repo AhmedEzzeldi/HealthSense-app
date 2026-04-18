@@ -1,0 +1,167 @@
+import { Feather } from "@expo/vector-icons";
+import { router } from "expo-router";
+import React, { useState } from "react";
+import {
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppButton } from "@/components/AppButton";
+import { AppInput } from "@/components/AppInput";
+import { useAuth } from "@/context/AuthContext";
+import colors from "@/constants/colors";
+
+export default function LoginScreen() {
+  const c = colors.light;
+  const insets = useSafeAreaInsets();
+  const { login } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  async function handleLogin() {
+    setError("");
+    if (!email || !password) {
+      setError("Please fill in all fields.");
+      return;
+    }
+    setLoading(true);
+    const result = await login(email.trim(), password);
+    setLoading(false);
+    if (!result.success) {
+      setError(result.error || "Login failed.");
+    } else {
+      router.replace("/(tabs)");
+    }
+  }
+
+  return (
+    <KeyboardAvoidingView
+      style={[styles.flex, { backgroundColor: c.background }]}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <ScrollView
+        contentContainerStyle={[
+          styles.container,
+          { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 20 },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.logoRow}>
+          <View style={[styles.logoIcon, { backgroundColor: c.primary }]}>
+            <Feather name="activity" size={28} color="#fff" />
+          </View>
+        </View>
+
+        <Text style={[styles.headline, { color: c.foreground }]}>Welcome back</Text>
+        <Text style={[styles.sub, { color: c.mutedForeground }]}>
+          Sign in to your HealthSense account
+        </Text>
+
+        <View style={styles.form}>
+          <AppInput
+            label="Email Address"
+            leftIcon="mail"
+            placeholder="you@example.com"
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          <AppInput
+            label="Password"
+            leftIcon="lock"
+            placeholder="Enter password"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            secureToggle
+          />
+
+          {error ? (
+            <View style={[styles.errorBox, { backgroundColor: c.destructive + "15" }]}>
+              <Feather name="alert-circle" size={14} color={c.destructive} />
+              <Text style={[styles.errorText, { color: c.destructive }]}>{error}</Text>
+            </View>
+          ) : null}
+
+          <AppButton
+            title={loading ? "Signing in..." : "Sign In"}
+            onPress={handleLogin}
+            loading={loading}
+            fullWidth
+            style={{ marginTop: 8 }}
+          />
+        </View>
+
+        <View style={styles.demoBox}>
+          <Text style={[styles.demoTitle, { color: c.mutedForeground }]}>Demo Credentials</Text>
+          <TouchableOpacity
+            onPress={() => { setEmail("sara@example.com"); setPassword("patient123"); }}
+          >
+            <Text style={[styles.demoLink, { color: c.primary }]}>Patient: sara@example.com / patient123</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => { setEmail("admin@healthsense.ai"); setPassword("admin123"); }}
+          >
+            <Text style={[styles.demoLink, { color: c.secondary }]}>Admin: admin@healthsense.ai / admin123</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.footer}>
+          <Text style={[styles.footerText, { color: c.mutedForeground }]}>
+            Don't have an account?{" "}
+          </Text>
+          <TouchableOpacity onPress={() => router.push("/(auth)/register")}>
+            <Text style={[styles.footerLink, { color: c.primary }]}>Sign Up</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  container: { paddingHorizontal: 24 },
+  logoRow: { alignItems: "center", marginBottom: 32 },
+  logoIcon: {
+    width: 72,
+    height: 72,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headline: { fontSize: 30, fontFamily: "Inter_700Bold", textAlign: "center", marginBottom: 8 },
+  sub: { fontSize: 15, fontFamily: "Inter_400Regular", textAlign: "center", marginBottom: 32 },
+  form: { gap: 0 },
+  errorBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    padding: 12,
+    borderRadius: 10,
+    marginBottom: 12,
+  },
+  errorText: { fontSize: 13, fontFamily: "Inter_400Regular", flex: 1 },
+  demoBox: {
+    marginTop: 28,
+    padding: 14,
+    borderRadius: 12,
+    backgroundColor: "#F0F4FF",
+    gap: 6,
+  },
+  demoTitle: { fontSize: 12, fontFamily: "Inter_600SemiBold", marginBottom: 4 },
+  demoLink: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  footer: { flexDirection: "row", justifyContent: "center", marginTop: 24 },
+  footerText: { fontSize: 14, fontFamily: "Inter_400Regular" },
+  footerLink: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+});

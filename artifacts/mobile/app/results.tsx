@@ -1,0 +1,262 @@
+import { Feather } from "@expo/vector-icons";
+import { router, useLocalSearchParams } from "expo-router";
+import React, { useMemo } from "react";
+import {
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useHistory } from "@/context/HistoryContext";
+import { ConfidenceBadge } from "@/components/ConfidenceBadge";
+import { UrgencyBanner } from "@/components/UrgencyBanner";
+import { AppButton } from "@/components/AppButton";
+import colors from "@/constants/colors";
+import type { PredictionResult } from "@/context/HistoryContext";
+
+export default function ResultsScreen() {
+  const c = colors.light;
+  const insets = useSafeAreaInsets();
+  const { recordId, inline } = useLocalSearchParams<{ recordId?: string; inline?: string }>();
+  const { records } = useHistory();
+  const topPaddingWeb = Platform.OS === "web" ? 67 : 0;
+
+  const { symptoms, results } = useMemo(() => {
+    if (recordId) {
+      const rec = records.find((r) => r.id === recordId);
+      return { symptoms: rec?.symptoms || [], results: rec?.results || [] };
+    }
+    if (inline) {
+      try {
+        const parsed = JSON.parse(inline);
+        return { symptoms: parsed.symptoms || [], results: parsed.results || [] };
+      } catch {
+        return { symptoms: [], results: [] };
+      }
+    }
+    return { symptoms: [], results: [] };
+  }, [recordId, inline, records]);
+
+  const topResult = results[0];
+  const highestUrgency = results.reduce<"monitor" | "advice" | "urgent">(
+    (acc, r) => {
+      const order = { monitor: 0, advice: 1, urgent: 2 };
+      return order[r.urgencyLevel] > order[acc] ? r.urgencyLevel : acc;
+    },
+    "monitor"
+  );
+
+  return (
+    <View style={[styles.flex, { backgroundColor: c.background }]}>
+      <View
+        style={[
+          styles.header,
+          {
+            paddingTop: insets.top + topPaddingWeb + 12,
+            backgroundColor: c.background,
+            borderBottomColor: c.border,
+          },
+        ]}
+      >
+        <TouchableOpacity onPress={() => router.replace("/(tabs)")} style={styles.backBtn}>
+          <Feather name="x" size={22} color={c.foreground} />
+        </TouchableOpacity>
+        <Text style={[styles.headerTitle, { color: c.foreground }]}>Analysis Results</Text>
+        <View style={{ width: 30 }} />
+      </View>
+
+      <ScrollView
+        contentContainerStyle={[
+          styles.container,
+          { paddingBottom: insets.bottom + 20 },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={[styles.symptomsBox, { backgroundColor: c.muted, borderColor: c.border }]}>
+          <Text style={[styles.symptomsLabel, { color: c.mutedForeground }]}>
+            Based on {symptoms.length} reported symptom{symptoms.length !== 1 ? "s" : ""}:
+          </Text>
+          <Text style={[styles.symptomsText, { color: c.foreground }]}>
+            {symptoms.slice(0, 5).join(" · ")}
+            {symptoms.length > 5 && ` · +${symptoms.length - 5} more`}
+          </Text>
+        </View>
+
+        <UrgencyBanner level={highestUrgency} />
+
+        <Text style={[styles.sectionTitle, { color: c.foreground }]}>
+          Possible Conditions
+        </Text>
+
+        {results.map((result, index) => (
+          <ResultCard key={index} result={result} rank={index + 1} />
+        ))}
+
+        <View style={[styles.howBox, { backgroundColor: c.card, borderColor: c.border }]}>
+          <TouchableOpacity style={styles.howHeader}>
+            <Feather name="info" size={16} color={c.primary} />
+            <Text style={[styles.howTitle, { color: c.foreground }]}>How this result was generated</Text>
+          </TouchableOpacity>
+          <Text style={[styles.howText, { color: c.mutedForeground }]}>
+            Our deep learning model analyzed your reported symptoms against a database of thousands of disease
+            patterns. It returns the most statistically likely conditions based on symptom overlap and co-occurrence
+            patterns from medical data. This is NOT a medical diagnosis.
+          </Text>
+        </View>
+
+        <View style={styles.actions}>
+          <AppButton
+            title="Find Nearby Hospitals"
+            onPress={() => router.push("/hospitals")}
+            variant="outline"
+            fullWidth
+          />
+          <AppButton
+            title="New Symptom Check"
+            onPress={() => router.replace("/symptom-wizard")}
+            fullWidth
+          />
+          <AppButton
+            title="View History"
+            onPress={() => router.replace("/(tabs)/history")}
+            variant="ghost"
+            fullWidth
+          />
+        </View>
+
+        <View style={[styles.disclaimer, { backgroundColor: c.muted }]}>
+          <Feather name="alert-triangle" size={14} color={c.warning} />
+          <Text style={[styles.disclaimerText, { color: c.mutedForeground }]}>
+            HealthSense AI results are for informational purposes only and do not constitute medical advice,
+            diagnosis, or treatment. Always seek the advice of a qualified healthcare provider.
+          </Text>
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+function ResultCard({ result, rank }: { result: PredictionResult; rank: number }) {
+  const c = colors.light;
+  const [expanded, setExpanded] = React.useState(rank === 1);
+
+  const rankColors = ["#0077CC", "#00A8A8", "#8B5CF6"];
+  const rankColor = rankColors[rank - 1] || c.primary;
+
+  return (
+    <TouchableOpacity
+      style={[styles.resultCard, { backgroundColor: c.card, borderColor: rank === 1 ? rankColor : c.border }]}
+      onPress={() => setExpanded(!expanded)}
+      activeOpacity={0.9}
+    >
+      <View style={styles.resultHeader}>
+        <View style={[styles.rankBadge, { backgroundColor: rankColor }]}>
+          <Text style={styles.rankText}>#{rank}</Text>
+        </View>
+        <Text style={[styles.diseaseName, { color: c.foreground }]}>{result.disease}</Text>
+        <ConfidenceBadge confidence={result.confidence} size="sm" />
+        <Feather name={expanded ? "chevron-up" : "chevron-down"} size={18} color={c.mutedForeground} />
+      </View>
+
+      {expanded && (
+        <View style={styles.resultDetails}>
+          <View style={[styles.divider, { backgroundColor: c.border }]} />
+          <Text style={[styles.resultDesc, { color: c.mutedForeground }]}>{result.description}</Text>
+
+          {result.keySymptoms.length > 0 && (
+            <View>
+              <Text style={[styles.keyLabel, { color: c.foreground }]}>Matching Symptoms:</Text>
+              <View style={styles.keyChips}>
+                {result.keySymptoms.map((s, i) => (
+                  <View key={i} style={[styles.keyChip, { backgroundColor: c.primary + "15" }]}>
+                    <Text style={[styles.keyChipText, { color: c.primary }]}>{s}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+
+          <View style={[styles.confidenceBar, { backgroundColor: c.border }]}>
+            <View
+              style={[
+                styles.confidenceFill,
+                {
+                  width: `${Math.round(result.confidence * 100)}%`,
+                  backgroundColor: rankColor,
+                },
+              ]}
+            />
+          </View>
+          <Text style={[styles.confidenceLabel, { color: c.mutedForeground }]}>
+            Confidence: {Math.round(result.confidence * 100)}%
+          </Text>
+        </View>
+      )}
+    </TouchableOpacity>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+  },
+  backBtn: { padding: 4 },
+  headerTitle: { fontSize: 18, fontFamily: "Inter_700Bold" },
+  container: { padding: 20, gap: 16 },
+  symptomsBox: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 12,
+    gap: 6,
+  },
+  symptomsLabel: { fontSize: 11, fontFamily: "Inter_500Medium" },
+  symptomsText: { fontSize: 13, fontFamily: "Inter_500Medium" },
+  sectionTitle: { fontSize: 18, fontFamily: "Inter_700Bold" },
+  resultCard: {
+    borderRadius: 14,
+    borderWidth: 1.5,
+    padding: 14,
+    gap: 0,
+  },
+  resultHeader: { flexDirection: "row", alignItems: "center", gap: 10 },
+  rankBadge: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rankText: { color: "#fff", fontSize: 12, fontFamily: "Inter_700Bold" },
+  diseaseName: { fontSize: 15, fontFamily: "Inter_700Bold", flex: 1 },
+  resultDetails: { gap: 10, marginTop: 4 },
+  divider: { height: 1, marginVertical: 4 },
+  resultDesc: { fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 18 },
+  keyLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", marginBottom: 6 },
+  keyChips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  keyChip: { borderRadius: 20, paddingHorizontal: 10, paddingVertical: 4 },
+  keyChipText: { fontSize: 12, fontFamily: "Inter_500Medium" },
+  confidenceBar: { height: 6, borderRadius: 3, overflow: "hidden" },
+  confidenceFill: { height: "100%", borderRadius: 3 },
+  confidenceLabel: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  howBox: { borderRadius: 14, borderWidth: 1, padding: 14, gap: 10 },
+  howHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
+  howTitle: { fontSize: 14, fontFamily: "Inter_600SemiBold", flex: 1 },
+  howText: { fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 18 },
+  actions: { gap: 10 },
+  disclaimer: {
+    flexDirection: "row",
+    gap: 8,
+    padding: 12,
+    borderRadius: 10,
+  },
+  disclaimerText: { fontSize: 12, fontFamily: "Inter_400Regular", flex: 1, lineHeight: 18 },
+});
