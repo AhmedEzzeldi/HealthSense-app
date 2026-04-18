@@ -8,7 +8,7 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { router, Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -23,12 +23,16 @@ const queryClient = new QueryClient();
 
 function RootLayoutNav() {
   const { user, isLoading } = useAuth();
+  const hasNavigated = useRef(false);
 
   useEffect(() => {
-    if (!isLoading) {
-      if (!user) {
-        router.replace("/(auth)/login");
-      }
+    if (isLoading) return;
+    if (!user && !hasNavigated.current) {
+      hasNavigated.current = true;
+      router.replace("/(auth)/login");
+    }
+    if (user) {
+      hasNavigated.current = false;
     }
   }, [user, isLoading]);
 
