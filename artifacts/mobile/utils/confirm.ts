@@ -1,36 +1,16 @@
-import { Alert, Platform } from "react-native";
+// Backwards-compatible wrapper around the in-app ConfirmDialog.
+// New code should use `useConfirm()` directly from components/ConfirmDialog.
+import type { ConfirmOptions } from "@/components/ConfirmDialog";
 
-interface ConfirmOptions {
-  title: string;
-  message: string;
-  confirmText?: string;
-  cancelText?: string;
-  destructive?: boolean;
+let runtimeConfirm: ((opts: ConfirmOptions) => Promise<boolean>) | null = null;
+
+export function registerConfirm(fn: (opts: ConfirmOptions) => Promise<boolean>) {
+  runtimeConfirm = fn;
 }
 
 export function confirm(opts: ConfirmOptions): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (Platform.OS === "web") {
-      const ok = window.confirm(`${opts.title}\n\n${opts.message}`);
-      resolve(ok);
-      return;
-    }
-    Alert.alert(
-      opts.title,
-      opts.message,
-      [
-        {
-          text: opts.cancelText || "Cancel",
-          style: "cancel",
-          onPress: () => resolve(false),
-        },
-        {
-          text: opts.confirmText || "Confirm",
-          style: opts.destructive ? "destructive" : "default",
-          onPress: () => resolve(true),
-        },
-      ],
-      { cancelable: true, onDismiss: () => resolve(false) }
-    );
-  });
+  if (runtimeConfirm) return runtimeConfirm(opts);
+  // Fallback if provider hasn't mounted yet — refuse the action to be safe.
+  console.warn("[confirm] provider not ready, refusing action:", opts.title);
+  return Promise.resolve(false);
 }

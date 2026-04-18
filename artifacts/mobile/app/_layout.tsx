@@ -17,6 +17,9 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { HistoryProvider } from "@/context/HistoryContext";
+import { ConfirmProvider, useConfirm } from "@/components/ConfirmDialog";
+import { ToastProvider } from "@/components/Toast";
+import { registerConfirm } from "@/utils/confirm";
 import colors from "@/constants/colors";
 
 SplashScreen.preventAutoHideAsync();
@@ -26,6 +29,11 @@ const queryClient = new QueryClient();
 function RootLayoutNav() {
   const { user, isLoading } = useAuth();
   const hasNavigated = useRef(false);
+  const confirmFn = useConfirm();
+
+  useEffect(() => {
+    registerConfirm(confirmFn);
+  }, [confirmFn]);
 
   useEffect(() => {
     if (isLoading) return;
@@ -99,11 +107,15 @@ export default function RootLayout() {
         <QueryClientProvider client={queryClient}>
           <GestureHandlerRootView style={{ flex: 1 }}>
             <KeyboardProvider>
-              <AuthProvider>
-                <HistoryProvider>
-                  <RootLayoutNav />
-                </HistoryProvider>
-              </AuthProvider>
+              <ToastProvider>
+                <ConfirmProvider>
+                  <AuthProvider>
+                    <HistoryProvider>
+                      <RootLayoutNav />
+                    </HistoryProvider>
+                  </AuthProvider>
+                </ConfirmProvider>
+              </ToastProvider>
             </KeyboardProvider>
           </GestureHandlerRootView>
         </QueryClientProvider>

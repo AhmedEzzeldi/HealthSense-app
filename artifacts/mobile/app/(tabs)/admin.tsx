@@ -1,9 +1,9 @@
 import { Feather } from "@expo/vector-icons";
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
-  Alert,
-  FlatList,
+  ActivityIndicator,
   Platform,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,11 +13,14 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import colors from "@/constants/colors";
-import { confirm } from "@/utils/confirm";
+import { useConfirm } from "@/components/ConfirmDialog";
+import { useToast } from "@/components/Toast";
+import { useAuth } from "@/context/AuthContext";
+import { api } from "@/services/api";
 
 type Tab = "dashboard" | "users" | "diseases" | "models" | "audit";
 
-interface MockUser {
+interface AdminUser {
   id: string;
   name: string;
   email: string;
@@ -28,32 +31,56 @@ interface MockUser {
 
 interface AuditLog {
   id: string;
-  actor: string;
+  userId?: string;
+  userName?: string;
   action: string;
   target: string;
-  timestamp: string;
+  meta?: Record<string, unknown>;
+  createdAt: string;
 }
 
-const MOCK_USERS: MockUser[] = [
-  { id: "1", name: "Sara Ahmed", email: "sara@example.com", role: "patient", status: "active", createdAt: "2025-03-10" },
-  { id: "2", name: "Ahmed Khaled", email: "ahmed@example.com", role: "patient", status: "active", createdAt: "2025-03-15" },
-  { id: "3", name: "Nour Hassan", email: "nour@example.com", role: "patient", status: "inactive", createdAt: "2025-02-20" },
-  { id: "4", name: "Dr. Admin", email: "admin@healthsense.ai", role: "admin", status: "active", createdAt: "2025-01-01" },
-];
+interface Disease {
+  id: string;
+  name: string;
+  description?: string | null;
+}
 
-const MOCK_AUDIT: AuditLog[] = [
-  { id: "1", actor: "admin", action: "USER_DEACTIVATED", target: "user#3", timestamp: "2025-04-15 14:30" },
-  { id: "2", actor: "system", action: "MODEL_ACTIVATED", target: "model v2.3.1", timestamp: "2025-04-12 09:00" },
-  { id: "3", actor: "admin", action: "DISEASE_ADDED", target: "Malaria", timestamp: "2025-04-10 11:15" },
-  { id: "4", actor: "system", action: "PREDICTION_COMPLETED", target: "case#1024", timestamp: "2025-04-09 16:45" },
-  { id: "5", actor: "admin", action: "SYMPTOM_EDITED", target: "Fever", timestamp: "2025-04-08 10:20" },
-];
+interface Symptom {
+  id: string;
+  name: string;
+  category?: string | null;
+}
 
-const MOCK_MODELS = [
-  { id: "m1", tag: "v2.3.1", trainedOn: "SymptomDB v4.2", accuracy: 94.2, status: "active", createdAt: "2025-04-01" },
-  { id: "m2", tag: "v2.2.0", trainedOn: "SymptomDB v4.0", accuracy: 91.5, status: "inactive", createdAt: "2025-01-10" },
-  { id: "m3", tag: "v2.1.0", trainedOn: "SymptomDB v3.8", accuracy: 89.0, status: "inactive", createdAt: "2024-10-05" },
-];
+interface MlModel {
+  id: string;
+  version: string;
+  accuracy: string | number;
+  datasetSize: number | string;
+  status: "active" | "inactive";
+  releasedAt: string;
+}
+
+interface DashboardStats {
+  totalUsers: number;
+  activeUsers: number;
+  totalAnalyses: number;
+  diseaseCount: number;
+  symptomCount: number;
+  activeModel: MlModel | null;
+}
+
+function fmtDate(iso: string) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  return d.toISOString().slice(0, 10);
+}
+function fmtDateTime(iso: string) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  return d.toISOString().replace("T", " ").slice(0, 16);
+}
 
 export default function AdminScreen() {
   const c = colors.light;
@@ -61,8 +88,49 @@ export default function AdminScreen() {
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;
   const [activeTab, setActiveTab] = useState<Tab>("dashboard");
   const [userSearch, setUserSearch] = useState("");
-  const [users, setUsers] = useState<MockUser[]>(MOCK_USERS);
   const [auditFilter, setAuditFilter] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+
+  const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [logs, setLogs] = useState<AuditLog[]>([]);
+  const [diseases, setDiseases] = useState<Disease[]>([]);
+  const [symptoms, setSymptoms] = useState<Symptom[]>([]);
+  const [models, setModels] = useState<MlModel[]>([]);
+  const [loaded, setLoaded] = useState(false);
+
+  const loadAll = useCallback(async () => {
+    try {
+      const [s, u, l, d, sy, m] = await Promise.all([
+        api.get<{ stats: DashboardStats }>("/admin/dashboard-stats"),
+        api.get<{ users: AdminUser[] }>("/admin/users"),
+        api.get<{ logs: AuditLog[] }>("/admin/audit-logs"),
+        api.get<{ diseases: Disease[] }>("/admin/diseases"),
+        api.get<{ symptoms: Symptom[] }>("/admin/symptoms"),
+        api.get<{ models: MlModel[] }>("/admin/models"),
+      ]);
+      setStats(s.stats);
+      setUsers(u.users);
+      setLogs(l.logs);
+      setDiseases(d.diseases);
+      setSymptoms(sy.symptoms);
+      setModels(m.models);
+    } catch (e) {
+      console.warn("[admin] load failed", (e as Error).message);
+    } finally {
+      setLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await loadAll();
+    setRefreshing(false);
+  }, [loadAll]);
 
   const tabs: { key: Tab; label: string; icon: keyof typeof Feather.glyphMap }[] = [
     { key: "dashboard", label: "Dashboard", icon: "grid" },
@@ -72,32 +140,17 @@ export default function AdminScreen() {
     { key: "audit", label: "Audit", icon: "shield" },
   ];
 
-  async function toggleUserStatus(id: string) {
-    const ok = await confirm({
-      title: "Confirm",
-      message: "Change user status?",
-      confirmText: "Confirm",
-    });
-    if (ok) {
-      setUsers((prev) =>
-        prev.map((u) =>
-          u.id === id ? { ...u, status: u.status === "active" ? "inactive" : "active" } : u
-        )
-      );
-    }
-  }
-
   const filteredUsers = users.filter(
     (u) =>
       u.name.toLowerCase().includes(userSearch.toLowerCase()) ||
       u.email.toLowerCase().includes(userSearch.toLowerCase())
   );
-
-  const filteredAudit = MOCK_AUDIT.filter(
+  const filteredAudit = logs.filter(
     (a) =>
       auditFilter === "" ||
       a.action.toLowerCase().includes(auditFilter.toLowerCase()) ||
-      a.actor.toLowerCase().includes(auditFilter.toLowerCase())
+      (a.userName ?? "").toLowerCase().includes(auditFilter.toLowerCase()) ||
+      (a.target ?? "").toLowerCase().includes(auditFilter.toLowerCase())
   );
 
   return (
@@ -148,54 +201,74 @@ export default function AdminScreen() {
       </View>
 
       <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: insets.bottom + 90 },
-        ]}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 90 }]}
         showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
-        {activeTab === "dashboard" && (
-          <DashboardTab users={users} />
+        {!loaded && (
+          <View style={{ paddingVertical: 60, alignItems: "center" }}>
+            <ActivityIndicator color={c.primary} />
+          </View>
         )}
-        {activeTab === "users" && (
+        {loaded && activeTab === "dashboard" && (
+          <DashboardTab stats={stats} recent={logs.slice(0, 5)} />
+        )}
+        {loaded && activeTab === "users" && (
           <UsersTab
             users={filteredUsers}
             search={userSearch}
             onSearch={setUserSearch}
-            onToggleStatus={toggleUserStatus}
+            onChanged={loadAll}
           />
         )}
-        {activeTab === "diseases" && <TaxonomyTab />}
-        {activeTab === "models" && <ModelsTab models={MOCK_MODELS} />}
-        {activeTab === "audit" && (
-          <AuditTab
-            logs={filteredAudit}
-            filter={auditFilter}
-            onFilter={setAuditFilter}
+        {loaded && activeTab === "diseases" && (
+          <TaxonomyTab
+            diseases={diseases}
+            symptoms={symptoms}
+            onChanged={loadAll}
           />
+        )}
+        {loaded && activeTab === "models" && <ModelsTab models={models} onChanged={loadAll} />}
+        {loaded && activeTab === "audit" && (
+          <AuditTab logs={filteredAudit} filter={auditFilter} onFilter={setAuditFilter} />
         )}
       </ScrollView>
     </View>
   );
 }
 
-function DashboardTab({ users }: { users: MockUser[] }) {
+function DashboardTab({
+  stats,
+  recent,
+}: {
+  stats: DashboardStats | null;
+  recent: AuditLog[];
+}) {
   const c = colors.light;
-  const activeUsers = users.filter((u) => u.status === "active").length;
-  const stats = [
-    { label: "Total Users", value: String(users.length), icon: "users" as const, color: c.primary },
-    { label: "Active Users", value: String(activeUsers), icon: "user-check" as const, color: c.success },
-    { label: "Total Cases", value: "1,248", icon: "file-text" as const, color: c.secondary },
-    { label: "Model Accuracy", value: "94.2%", icon: "trending-up" as const, color: "#8B5CF6" },
+  if (!stats) {
+    return (
+      <View style={{ paddingVertical: 30, alignItems: "center" }}>
+        <Text style={{ color: c.mutedForeground }}>No data</Text>
+      </View>
+    );
+  }
+  const acc = stats.activeModel ? Number(stats.activeModel.accuracy) : 0;
+  const cards = [
+    { label: "Total Users", value: String(stats.totalUsers), icon: "users" as const, color: c.primary },
+    { label: "Active Users", value: String(stats.activeUsers), icon: "user-check" as const, color: c.success },
+    { label: "Total Analyses", value: String(stats.totalAnalyses), icon: "file-text" as const, color: c.secondary },
+    {
+      label: "Model Accuracy",
+      value: acc ? `${acc.toFixed(1)}%` : "—",
+      icon: "trending-up" as const,
+      color: "#8B5CF6",
+    },
   ];
   return (
     <View style={{ gap: 16 }}>
       <View style={styles.statGrid}>
-        {stats.map((s, i) => (
-          <View
-            key={i}
-            style={[styles.statCard, { backgroundColor: c.card, borderColor: c.border }]}
-          >
+        {cards.map((s, i) => (
+          <View key={i} style={[styles.statCard, { backgroundColor: c.card, borderColor: c.border }]}>
             <View style={[styles.statIcon, { backgroundColor: s.color + "15" }]}>
               <Feather name={s.icon} size={18} color={s.color} />
             </View>
@@ -207,20 +280,31 @@ function DashboardTab({ users }: { users: MockUser[] }) {
       <View style={[styles.modelInfo, { backgroundColor: c.card, borderColor: c.border }]}>
         <View style={styles.modelRow}>
           <Feather name="cpu" size={18} color={c.primary} />
-          <Text style={[styles.modelTitle, { color: c.foreground }]}>Active Model: v2.3.1</Text>
+          <Text style={[styles.modelTitle, { color: c.foreground }]}>
+            Active Model: {stats.activeModel?.version ?? "None"}
+          </Text>
         </View>
         <Text style={[styles.modelSub, { color: c.mutedForeground }]}>
-          Trained on SymptomDB v4.2 · 94.2% accuracy · Deployed Apr 2025
+          {stats.activeModel?.datasetSize
+            ? `${Number(stats.activeModel.datasetSize).toLocaleString()} samples`
+            : "—"}{" "}
+          · {acc ? `${acc.toFixed(1)}% accuracy` : "—"} ·{" "}
+          {stats.diseaseCount} diseases · {stats.symptomCount} symptoms
         </Text>
       </View>
       <Text style={[styles.subSectionTitle, { color: c.foreground }]}>Recent Activity</Text>
-      {MOCK_AUDIT.slice(0, 3).map((log) => (
+      {recent.length === 0 && (
+        <Text style={{ color: c.mutedForeground, textAlign: "center", paddingVertical: 12 }}>
+          No recent activity.
+        </Text>
+      )}
+      {recent.map((log) => (
         <View key={log.id} style={[styles.auditCard, { backgroundColor: c.card, borderColor: c.border }]}>
           <View style={[styles.auditDot, { backgroundColor: c.primary }]} />
           <View style={{ flex: 1 }}>
             <Text style={[styles.auditAction, { color: c.foreground }]}>{log.action}</Text>
             <Text style={[styles.auditMeta, { color: c.mutedForeground }]}>
-              {log.actor} · {log.timestamp}
+              {log.userName ?? "system"} · {fmtDateTime(log.createdAt)}
             </Text>
           </View>
         </View>
@@ -233,14 +317,40 @@ function UsersTab({
   users,
   search,
   onSearch,
-  onToggleStatus,
+  onChanged,
 }: {
-  users: MockUser[];
+  users: AdminUser[];
   search: string;
   onSearch: (s: string) => void;
-  onToggleStatus: (id: string) => void;
+  onChanged: () => Promise<void>;
 }) {
   const c = colors.light;
+  const confirm = useConfirm();
+  const toast = useToast();
+  const { user: currentUser } = useAuth();
+
+  async function toggleStatus(u: AdminUser) {
+    const willDeactivate = u.status === "active";
+    const ok = await confirm({
+      title: willDeactivate ? "Deactivate User" : "Reactivate User",
+      message: `${willDeactivate ? "Deactivate" : "Reactivate"} ${u.name}? This will be recorded in the audit log.`,
+      confirmText: willDeactivate ? "Deactivate" : "Reactivate",
+      destructive: willDeactivate,
+    });
+    if (!ok) return;
+    try {
+      await api.patch(`/admin/users/${u.id}`, {
+        status: willDeactivate ? "inactive" : "active",
+        actorId: currentUser?.id,
+        actorName: currentUser?.name,
+      });
+      toast.show(willDeactivate ? "User deactivated" : "User reactivated", "success");
+      await onChanged();
+    } catch (e) {
+      toast.show((e as Error).message, "error");
+    }
+  }
+
   return (
     <View style={{ gap: 12 }}>
       <View style={[styles.searchBar, { backgroundColor: c.card, borderColor: c.border }]}>
@@ -253,16 +363,26 @@ function UsersTab({
           onChangeText={onSearch}
         />
       </View>
+      {users.length === 0 && (
+        <Text style={{ color: c.mutedForeground, textAlign: "center", paddingVertical: 20 }}>
+          No users match your search.
+        </Text>
+      )}
       {users.map((u) => (
         <View key={u.id} style={[styles.userCard, { backgroundColor: c.card, borderColor: c.border }]}>
-          <View style={[styles.userAvatar, { backgroundColor: u.role === "admin" ? c.secondary : c.primary }]}>
+          <View
+            style={[
+              styles.userAvatar,
+              { backgroundColor: u.role === "admin" ? c.secondary : c.primary },
+            ]}
+          >
             <Text style={styles.userAvatarText}>{u.name.charAt(0)}</Text>
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.userName, { color: c.foreground }]}>{u.name}</Text>
             <Text style={[styles.userEmail, { color: c.mutedForeground }]}>{u.email}</Text>
             <Text style={[styles.userMeta, { color: c.mutedForeground }]}>
-              {u.role} · Joined {u.createdAt}
+              {u.role} · Joined {fmtDate(u.createdAt)}
             </Text>
           </View>
           <TouchableOpacity
@@ -273,7 +393,7 @@ function UsersTab({
                 borderColor: u.status === "active" ? c.success : c.destructive,
               },
             ]}
-            onPress={() => onToggleStatus(u.id)}
+            onPress={() => toggleStatus(u)}
           >
             <Text
               style={[
@@ -290,36 +410,66 @@ function UsersTab({
   );
 }
 
-const DISEASES_LIST = [
-  "Common Cold", "Influenza", "Pneumonia", "Gastroenteritis", "Malaria",
-  "Dengue Fever", "Hypertension", "Type 2 Diabetes", "Anemia", "Migraine",
-];
-
-const SYMPTOMS_LIST = [
-  "Fever", "Headache", "Fatigue", "Cough", "Sore Throat", "Nausea",
-  "Vomiting", "Diarrhea", "Muscle Aches", "Shortness of Breath",
-];
-
-function TaxonomyTab() {
+function TaxonomyTab({
+  diseases,
+  symptoms,
+  onChanged,
+}: {
+  diseases: Disease[];
+  symptoms: Symptom[];
+  onChanged: () => Promise<void>;
+}) {
   const c = colors.light;
+  const confirm = useConfirm();
+  const toast = useToast();
+  const { user: currentUser } = useAuth();
   const [tab, setTab] = useState<"diseases" | "symptoms">("diseases");
-  const list = tab === "diseases" ? DISEASES_LIST : SYMPTOMS_LIST;
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState("");
 
-  function handleAdd() {
-    Alert.alert("Add Entry", `This would open a form to add a new ${tab === "diseases" ? "disease" : "symptom"} to the taxonomy.`);
+  const items = tab === "diseases" ? diseases : symptoms;
+  const endpoint = tab === "diseases" ? "diseases" : "symptoms";
+  const singular = tab === "diseases" ? "disease" : "symptom";
+
+  async function handleAdd() {
+    const name = newName.trim();
+    if (!name) {
+      toast.show(`Enter a ${singular} name`, "warning");
+      return;
+    }
+    try {
+      await api.post(`/admin/${endpoint}`, {
+        name,
+        actorId: currentUser?.id,
+        actorName: currentUser?.name,
+      });
+      toast.show(`${singular[0].toUpperCase() + singular.slice(1)} added`, "success");
+      setNewName("");
+      setAdding(false);
+      await onChanged();
+    } catch (e) {
+      toast.show((e as Error).message, "error");
+    }
   }
 
-  function handleEdit(item: string) {
-    Alert.alert("Edit Entry", `Editing: ${item}\n\nIn production, this opens an edit form with confirmation dialog.`);
-  }
-
-  async function handleDelete(item: string) {
-    await confirm({
+  async function handleDelete(item: Disease | Symptom) {
+    const ok = await confirm({
       title: "Confirm Delete",
-      message: `Delete "${item}"? This action will be logged in the audit trail.`,
+      message: `Delete "${item.name}"? This action will be logged in the audit trail.`,
       confirmText: "Delete",
       destructive: true,
     });
+    if (!ok) return;
+    try {
+      await api.delete(`/admin/${endpoint}/${item.id}`, {
+        actorId: currentUser?.id,
+        actorName: currentUser?.name,
+      });
+      toast.show("Deleted", "success");
+      await onChanged();
+    } catch (e) {
+      toast.show((e as Error).message, "error");
+    }
   }
 
   return (
@@ -328,10 +478,7 @@ function TaxonomyTab() {
         {(["diseases", "symptoms"] as const).map((t) => (
           <TouchableOpacity
             key={t}
-            style={[
-              styles.subTab,
-              tab === t && { backgroundColor: c.primary },
-            ]}
+            style={[styles.subTab, tab === t && { backgroundColor: c.primary }]}
             onPress={() => setTab(t)}
           >
             <Text style={[styles.subTabText, { color: tab === t ? "#fff" : c.mutedForeground }]}>
@@ -340,20 +487,52 @@ function TaxonomyTab() {
           </TouchableOpacity>
         ))}
       </View>
-      <TouchableOpacity
-        style={[styles.addBtn, { backgroundColor: c.primary }]}
-        onPress={handleAdd}
-      >
-        <Feather name="plus" size={16} color="#fff" />
-        <Text style={styles.addBtnText}>Add {tab === "diseases" ? "Disease" : "Symptom"}</Text>
-      </TouchableOpacity>
-      {list.map((item) => (
-        <View key={item} style={[styles.taxonomyCard, { backgroundColor: c.card, borderColor: c.border }]}>
-          <Text style={[styles.taxonomyName, { color: c.foreground }]}>{item}</Text>
+
+      {adding ? (
+        <View style={[styles.addRow, { backgroundColor: c.card, borderColor: c.border }]}>
+          <TextInput
+            style={[styles.addInput, { color: c.foreground }]}
+            placeholder={`New ${singular} name`}
+            placeholderTextColor={c.mutedForeground}
+            value={newName}
+            onChangeText={setNewName}
+            autoFocus
+          />
+          <TouchableOpacity style={[styles.iconBtn]} onPress={handleAdd}>
+            <Feather name="check" size={18} color={c.success} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.iconBtn]}
+            onPress={() => {
+              setAdding(false);
+              setNewName("");
+            }}
+          >
+            <Feather name="x" size={18} color={c.destructive} />
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <TouchableOpacity
+          style={[styles.addBtn, { backgroundColor: c.primary }]}
+          onPress={() => setAdding(true)}
+        >
+          <Feather name="plus" size={16} color="#fff" />
+          <Text style={styles.addBtnText}>Add {tab === "diseases" ? "Disease" : "Symptom"}</Text>
+        </TouchableOpacity>
+      )}
+
+      {items.length === 0 && (
+        <Text style={{ color: c.mutedForeground, textAlign: "center", paddingVertical: 20 }}>
+          No entries yet.
+        </Text>
+      )}
+      {items.map((item) => (
+        <View
+          key={item.id}
+          style={[styles.taxonomyCard, { backgroundColor: c.card, borderColor: c.border }]}
+        >
+          <Text style={[styles.taxonomyName, { color: c.foreground }]}>{item.name}</Text>
           <View style={styles.taxonomyActions}>
-            <TouchableOpacity onPress={() => handleEdit(item)} style={styles.iconBtn}>
-              <Feather name="edit-2" size={15} color={c.primary} />
-            </TouchableOpacity>
             <TouchableOpacity onPress={() => handleDelete(item)} style={styles.iconBtn}>
               <Feather name="trash-2" size={15} color={c.destructive} />
             </TouchableOpacity>
@@ -364,27 +543,44 @@ function TaxonomyTab() {
   );
 }
 
-function ModelsTab({ models }: { models: typeof MOCK_MODELS }) {
+function ModelsTab({
+  models,
+  onChanged,
+}: {
+  models: MlModel[];
+  onChanged: () => Promise<void>;
+}) {
   const c = colors.light;
+  const confirm = useConfirm();
+  const toast = useToast();
+  const { user: currentUser } = useAuth();
 
-  async function handleActivate(tag: string) {
-    await confirm({
+  async function handleActivate(m: MlModel) {
+    const ok = await confirm({
       title: "Activate Model",
-      message: `Switch to model ${tag}? This will affect all future predictions.`,
+      message: `Switch to model ${m.version}? This will affect all future predictions.`,
       confirmText: "Activate",
     });
+    if (!ok) return;
+    try {
+      await api.post(`/admin/models/${m.id}/activate`, {
+        actorId: currentUser?.id,
+        actorName: currentUser?.name,
+      });
+      toast.show(`Model ${m.version} activated`, "success");
+      await onChanged();
+    } catch (e) {
+      toast.show((e as Error).message, "error");
+    }
   }
 
   return (
     <View style={{ gap: 12 }}>
-      <TouchableOpacity
-        style={[styles.addBtn, { backgroundColor: c.secondary }]}
-        onPress={() => Alert.alert("Upload Model", "In production, this opens a file picker to upload a new model file (.h5 or .pkl format).")}
-      >
-        <Feather name="upload" size={16} color="#fff" />
-        <Text style={styles.addBtnText}>Upload New Model</Text>
-      </TouchableOpacity>
-
+      {models.length === 0 && (
+        <Text style={{ color: c.mutedForeground, textAlign: "center", paddingVertical: 20 }}>
+          No models registered.
+        </Text>
+      )}
       {models.map((m) => (
         <View
           key={m.id}
@@ -396,7 +592,7 @@ function ModelsTab({ models }: { models: typeof MOCK_MODELS }) {
         >
           <View style={styles.modelCardHeader}>
             <View>
-              <Text style={[styles.modelTag, { color: c.foreground }]}>{m.tag}</Text>
+              <Text style={[styles.modelTag, { color: c.foreground }]}>{m.version}</Text>
               {m.status === "active" && (
                 <View style={[styles.activeBadge, { backgroundColor: c.success + "20" }]}>
                   <Text style={[styles.activeBadgeText, { color: c.success }]}>Active</Text>
@@ -406,16 +602,20 @@ function ModelsTab({ models }: { models: typeof MOCK_MODELS }) {
             {m.status !== "active" && (
               <TouchableOpacity
                 style={[styles.activateBtn, { borderColor: c.primary }]}
-                onPress={() => handleActivate(m.tag)}
+                onPress={() => handleActivate(m)}
               >
                 <Text style={[styles.activateBtnText, { color: c.primary }]}>Activate</Text>
               </TouchableOpacity>
             )}
           </View>
           <View style={styles.modelMeta}>
-            <MetaRow icon="database" label="Dataset" value={m.trainedOn} />
-            <MetaRow icon="trending-up" label="Accuracy" value={`${m.accuracy}%`} />
-            <MetaRow icon="calendar" label="Deployed" value={m.createdAt} />
+            <MetaRow
+              icon="database"
+              label="Dataset"
+              value={`${Number(m.datasetSize).toLocaleString()} samples`}
+            />
+            <MetaRow icon="trending-up" label="Accuracy" value={`${Number(m.accuracy).toFixed(1)}%`} />
+            <MetaRow icon="calendar" label="Released" value={fmtDate(m.releasedAt)} />
           </View>
         </View>
       ))}
@@ -423,7 +623,15 @@ function ModelsTab({ models }: { models: typeof MOCK_MODELS }) {
   );
 }
 
-function MetaRow({ icon, label, value }: { icon: keyof typeof Feather.glyphMap; label: string; value: string }) {
+function MetaRow({
+  icon,
+  label,
+  value,
+}: {
+  icon: keyof typeof Feather.glyphMap;
+  label: string;
+  value: string;
+}) {
   const c = colors.light;
   return (
     <View style={styles.metaRow}>
@@ -444,39 +652,39 @@ function AuditTab({
   onFilter: (s: string) => void;
 }) {
   const c = colors.light;
-  const actionColors: Record<string, string> = {
-    USER_DEACTIVATED: c.warning,
-    MODEL_ACTIVATED: c.success,
-    DISEASE_ADDED: c.primary,
-    PREDICTION_COMPLETED: c.secondary,
-    SYMPTOM_EDITED: "#8B5CF6",
+  const dotColor = (action: string) => {
+    if (action.includes("USER")) return c.warning;
+    if (action.includes("MODEL")) return c.success;
+    if (action.includes("DISEASE") || action.includes("SYMPTOM")) return c.primary;
+    if (action.includes("PREDICTION") || action.includes("HISTORY")) return c.secondary;
+    if (action.includes("LOGIN") || action.includes("REGISTER")) return "#8B5CF6";
+    return c.primary;
   };
-
   return (
     <View style={{ gap: 12 }}>
       <View style={[styles.searchBar, { backgroundColor: c.card, borderColor: c.border }]}>
         <Feather name="filter" size={16} color={c.mutedForeground} />
         <TextInput
           style={[styles.searchInput, { color: c.foreground }]}
-          placeholder="Filter by action or actor..."
+          placeholder="Filter by action, actor, or target..."
           placeholderTextColor={c.mutedForeground}
           value={filter}
           onChangeText={onFilter}
         />
       </View>
+      {logs.length === 0 && (
+        <Text style={{ color: c.mutedForeground, textAlign: "center", paddingVertical: 20 }}>
+          No audit entries yet.
+        </Text>
+      )}
       {logs.map((log) => (
         <View key={log.id} style={[styles.auditCard, { backgroundColor: c.card, borderColor: c.border }]}>
-          <View
-            style={[
-              styles.auditDot,
-              { backgroundColor: actionColors[log.action] || c.primary },
-            ]}
-          />
+          <View style={[styles.auditDot, { backgroundColor: dotColor(log.action) }]} />
           <View style={{ flex: 1 }}>
             <Text style={[styles.auditAction, { color: c.foreground }]}>{log.action}</Text>
             <Text style={[styles.auditTarget, { color: c.mutedForeground }]}>{log.target}</Text>
             <Text style={[styles.auditMeta, { color: c.mutedForeground }]}>
-              {log.actor} · {log.timestamp}
+              {log.userName ?? "system"} · {fmtDateTime(log.createdAt)}
             </Text>
           </View>
         </View>
@@ -485,15 +693,9 @@ function AuditTab({
   );
 }
 
-const MOCK_AUDIT_FOR_DASHBOARD = MOCK_AUDIT;
-
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  header: {
-    paddingHorizontal: 20,
-    paddingBottom: 0,
-    borderBottomWidth: 1,
-  },
+  header: { paddingHorizontal: 20, paddingBottom: 0, borderBottomWidth: 1 },
   headerTitle: { fontSize: 26, fontFamily: "Inter_700Bold", marginBottom: 12 },
   tabScroll: { marginHorizontal: -20 },
   tabContainer: { paddingHorizontal: 20, gap: 8, paddingBottom: 14 },
@@ -508,19 +710,8 @@ const styles = StyleSheet.create({
   },
   tabLabel: { fontSize: 12, fontFamily: "Inter_500Medium" },
   content: { padding: 20, gap: 0 },
-  statGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 12,
-    marginBottom: 4,
-  },
-  statCard: {
-    width: "46%",
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 14,
-    gap: 6,
-  },
+  statGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginBottom: 4 },
+  statCard: { width: "46%", borderRadius: 14, borderWidth: 1, padding: 14, gap: 6 },
   statIcon: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   statValue: { fontSize: 22, fontFamily: "Inter_700Bold" },
   statLabel: { fontSize: 12, fontFamily: "Inter_400Regular" },
@@ -529,7 +720,14 @@ const styles = StyleSheet.create({
   modelTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
   modelSub: { fontSize: 12, fontFamily: "Inter_400Regular" },
   subSectionTitle: { fontSize: 16, fontFamily: "Inter_700Bold", marginTop: 8 },
-  auditCard: { flexDirection: "row", alignItems: "flex-start", gap: 10, borderRadius: 12, borderWidth: 1, padding: 12 },
+  auditCard: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 12,
+  },
   auditDot: { width: 8, height: 8, borderRadius: 4, marginTop: 5 },
   auditAction: { fontSize: 13, fontFamily: "Inter_600SemiBold", marginBottom: 2 },
   auditTarget: { fontSize: 12, fontFamily: "Inter_400Regular", marginBottom: 2 },
@@ -544,7 +742,14 @@ const styles = StyleSheet.create({
     height: 46,
   },
   searchInput: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular" },
-  userCard: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 14, borderWidth: 1, padding: 12 },
+  userCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 12,
+  },
   userAvatar: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   userAvatarText: { color: "#fff", fontSize: 16, fontFamily: "Inter_700Bold" },
   userName: { fontSize: 14, fontFamily: "Inter_600SemiBold", marginBottom: 2 },
@@ -555,9 +760,32 @@ const styles = StyleSheet.create({
   subTabs: { flexDirection: "row", borderWidth: 1, borderRadius: 12, overflow: "hidden" },
   subTab: { flex: 1, alignItems: "center", paddingVertical: 10 },
   subTabText: { fontSize: 14, fontFamily: "Inter_500Medium" },
-  addBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 12, paddingVertical: 12 },
+  addBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderRadius: 12,
+    paddingVertical: 12,
+  },
   addBtnText: { color: "#fff", fontSize: 14, fontFamily: "Inter_600SemiBold" },
-  taxonomyCard: { flexDirection: "row", alignItems: "center", borderRadius: 12, borderWidth: 1, padding: 12 },
+  addRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    height: 46,
+    gap: 8,
+  },
+  addInput: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular" },
+  taxonomyCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 12,
+  },
   taxonomyName: { fontSize: 14, fontFamily: "Inter_500Medium", flex: 1 },
   taxonomyActions: { flexDirection: "row", gap: 12 },
   iconBtn: { padding: 4 },

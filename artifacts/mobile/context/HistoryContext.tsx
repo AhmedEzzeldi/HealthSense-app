@@ -1,12 +1,14 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { api } from "@/services/api";
+import { useAuth } from "@/context/AuthContext";
 
 export interface PredictionResult {
   disease: string;
   confidence: number;
   description: string;
   urgencyLevel: "monitor" | "advice" | "urgent";
-  keySymptoms: string[];
+  keySymptoms?: string[];
+  recommendations?: string[];
 }
 
 export interface HistoryRecord {
@@ -15,12 +17,16 @@ export interface HistoryRecord {
   symptoms: string[];
   results: PredictionResult[];
   createdAt: string;
-  notes?: string;
+  notes?: string | null;
 }
 
 interface HistoryContextType {
   records: HistoryRecord[];
-  addRecord: (record: Omit<HistoryRecord, "id" | "createdAt">) => Promise<HistoryRecord>;
+  isLoading: boolean;
+  refresh: () => Promise<void>;
+  addRecord: (
+    record: Omit<HistoryRecord, "id" | "createdAt">
+  ) => Promise<HistoryRecord>;
   deleteRecord: (id: string) => Promise<void>;
   clearHistory: () => Promise<void>;
 }
@@ -28,49 +34,66 @@ interface HistoryContextType {
 const HistoryContext = createContext<HistoryContextType | null>(null);
 
 export function HistoryProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
   const [records, setRecords] = useState<HistoryRecord[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const refresh = useCallback(async () => {
+    if (!user) {
+      setRecords([]);
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const data = await api.get<{ records: HistoryRecord[] }>(
+        `/history?userId=${encodeURIComponent(user.id)}`
+      );
+      setRecords(data.records);
+    } catch (e) {
+      console.warn("[history] refresh failed", (e as Error).message);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [user]);
 
   useEffect(() => {
-    loadRecords();
-  }, []);
-
-  async function loadRecords() {
-    try {
-      const stored = await AsyncStorage.getItem("@healthsense:history");
-      if (stored) {
-        setRecords(JSON.parse(stored));
-      }
-    } catch {}
-  }
-
-  async function saveRecords(recs: HistoryRecord[]) {
-    await AsyncStorage.setItem("@healthsense:history", JSON.stringify(recs));
-    setRecords(recs);
-  }
+    refresh();
+  }, [refresh]);
 
   async function addRecord(data: Omit<HistoryRecord, "id" | "createdAt">) {
-    const id = Date.now().toString() + Math.random().toString(36).substr(2, 9);
-    const newRecord: HistoryRecord = {
-      ...data,
-      id,
-      createdAt: new Date().toISOString(),
-    };
-    const updated = [newRecord, ...records];
-    await saveRecords(updated);
-    return newRecord;
+    const res = await api.post<{ record: HistoryRecord }>("/history", {
+      userId: data.userId,
+      userName: user?.name,
+      symptoms: data.symptoms,
+      results: data.results,
+      notes: data.notes,
+    });
+    const created = res.record;
+    setRecords((prev) => [created, ...prev]);
+    return created;
   }
 
   async function deleteRecord(id: string) {
-    const updated = records.filter((r) => r.id !== id);
-    await saveRecords(updated);
+    await api.delete(`/history/${id}`, {
+      userId: user?.id,
+      userName: user?.name,
+    });
+    setRecords((prev) => prev.filter((r) => r.id !== id));
   }
 
   async function clearHistory() {
-    await saveRecords([]);
+    if (!user) return;
+    await api.delete("/history", {
+      userId: user.id,
+      userName: user.name,
+    });
+    setRecords([]);
   }
 
   return (
-    <HistoryContext.Provider value={{ records, addRecord, deleteRecord, clearHistory }}>
+    <HistoryContext.Provider
+      value={{ records, isLoading, refresh, addRecord, deleteRecord, clearHistory }}
+    >
       {children}
     </HistoryContext.Provider>
   );
