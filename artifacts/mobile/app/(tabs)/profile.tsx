@@ -2,7 +2,6 @@ import { Feather } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
-  Alert,
   Platform,
   ScrollView,
   StyleSheet,
@@ -15,6 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import colors from "@/constants/colors";
+import { confirm } from "@/utils/confirm";
 
 export default function ProfileScreen() {
   const c = colors.light;
@@ -52,19 +52,16 @@ export default function ProfileScreen() {
     setEditing(false);
   }
 
-  function handleLogout() {
-    Alert.alert("Sign Out", "Are you sure you want to sign out?", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Sign Out",
-        style: "destructive",
-        onPress: () => {
-          logout().then(() => {
-            router.replace("/(auth)/login");
-          });
-        },
-      },
-    ]);
+  async function handleLogout() {
+    const ok = await confirm({
+      title: "Sign Out",
+      message: "Are you sure you want to sign out?",
+      confirmText: "Sign Out",
+      destructive: true,
+    });
+    if (!ok) return;
+    await logout();
+    router.replace("/(auth)/login");
   }
 
   async function toggleConsent(

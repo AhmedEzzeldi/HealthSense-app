@@ -2,7 +2,6 @@ import { Feather } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
-  Alert,
   FlatList,
   Platform,
   StyleSheet,
@@ -15,6 +14,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useHistory, type HistoryRecord } from "@/context/HistoryContext";
 import { ConfidenceBadge } from "@/components/ConfidenceBadge";
 import colors from "@/constants/colors";
+import { confirm } from "@/utils/confirm";
 
 export default function HistoryScreen() {
   const c = colors.light;
@@ -25,18 +25,24 @@ export default function HistoryScreen() {
 
   const myRecords = records.filter((r) => r.userId === user?.id);
 
-  function confirmDelete(id: string) {
-    Alert.alert("Delete Record", "Are you sure you want to delete this record?", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => deleteRecord(id) },
-    ]);
+  async function confirmDelete(id: string) {
+    const ok = await confirm({
+      title: "Delete Record",
+      message: "Are you sure you want to delete this record?",
+      confirmText: "Delete",
+      destructive: true,
+    });
+    if (ok) deleteRecord(id);
   }
 
-  function confirmClearAll() {
-    Alert.alert("Clear History", "This will delete all your history. This cannot be undone.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Clear All", style: "destructive", onPress: clearHistory },
-    ]);
+  async function confirmClearAll() {
+    const ok = await confirm({
+      title: "Clear History",
+      message: "This will delete all your history. This cannot be undone.",
+      confirmText: "Clear All",
+      destructive: true,
+    });
+    if (ok) clearHistory();
   }
 
   const urgencyColors: Record<string, string> = {

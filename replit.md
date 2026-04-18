@@ -23,7 +23,7 @@ A graduation project: "Deep Learning–Enhanced System for Early Disease Identif
 ### Patient Features
 - **Login / Register**: Secure authentication with JWT-style session
 - **Home Screen**: Dashboard with greeting, quick actions, recent analysis, health tips
-- **Symptom Wizard**: Multi-step flow to select up to 12 symptoms (from 40+ common symptoms + custom input)
+- **Symptom Chatbot**: Conversational AI chatbot UI where the patient describes symptoms in natural language. NLP keyword parser (`services/symptomParser.ts`) extracts symptoms, duration, and severity from free-text messages.
 - **AI Disease Prediction**: Deep learning-powered prediction returning top-3 diseases with confidence scores
 - **Results Screen**: Urgency banners (Monitor/Seek Advice/Urgent), expandable disease cards, confidence bars
 - **History Screen**: Paginated list of past analyses with delete support
@@ -60,5 +60,9 @@ A graduation project: "Deep Learning–Enhanced System for Early Disease Identif
 ## Architecture Notes
 
 The mobile app uses AsyncStorage for local persistence (no database required for first build). The prediction service uses a rule-based symptom-disease matching algorithm that simulates the deep learning model responses. All data is stored locally per user.
+
+### Web compatibility
+- Root layout wraps the Stack in a centered max-width 480px container on web so the mobile UI doesn't lean left in wider browsers.
+- `utils/confirm.ts` provides a cross-platform confirmation dialog. On web it uses `window.confirm` because React Native's `Alert.alert` button callbacks don't work in `react-native-web`. All destructive actions (sign out, delete record, clear history, admin user/model/taxonomy actions) use this helper.
 
 See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details.

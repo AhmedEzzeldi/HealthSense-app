@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { router, Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useRef } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -16,6 +17,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { HistoryProvider } from "@/context/HistoryContext";
+import colors from "@/constants/colors";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -36,7 +38,7 @@ function RootLayoutNav() {
     }
   }, [user, isLoading]);
 
-  return (
+  const stack = (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(auth)" options={{ headerShown: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -46,7 +48,34 @@ function RootLayoutNav() {
       <Stack.Screen name="hospitals" options={{ headerShown: false }} />
     </Stack>
   );
+
+  if (Platform.OS === "web") {
+    return (
+      <View style={webStyles.outer}>
+        <View style={webStyles.inner}>{stack}</View>
+      </View>
+    );
+  }
+
+  return stack;
 }
+
+const webStyles = StyleSheet.create({
+  outer: {
+    flex: 1,
+    alignItems: "center",
+    backgroundColor: colors.light.muted,
+  },
+  inner: {
+    flex: 1,
+    width: "100%",
+    maxWidth: 480,
+    backgroundColor: colors.light.background,
+    ...(Platform.OS === "web"
+      ? ({ boxShadow: "0 0 24px rgba(0,0,0,0.08)" } as object)
+      : {}),
+  },
+});
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({

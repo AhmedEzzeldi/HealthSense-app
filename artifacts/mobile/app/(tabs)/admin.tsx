@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import colors from "@/constants/colors";
+import { confirm } from "@/utils/confirm";
 
 type Tab = "dashboard" | "users" | "diseases" | "models" | "audit";
 
@@ -71,20 +72,19 @@ export default function AdminScreen() {
     { key: "audit", label: "Audit", icon: "shield" },
   ];
 
-  function toggleUserStatus(id: string) {
-    Alert.alert("Confirm", "Change user status?", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Confirm",
-        onPress: () => {
-          setUsers((prev) =>
-            prev.map((u) =>
-              u.id === id ? { ...u, status: u.status === "active" ? "inactive" : "active" } : u
-            )
-          );
-        },
-      },
-    ]);
+  async function toggleUserStatus(id: string) {
+    const ok = await confirm({
+      title: "Confirm",
+      message: "Change user status?",
+      confirmText: "Confirm",
+    });
+    if (ok) {
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === id ? { ...u, status: u.status === "active" ? "inactive" : "active" } : u
+        )
+      );
+    }
   }
 
   const filteredUsers = users.filter(
@@ -313,11 +313,13 @@ function TaxonomyTab() {
     Alert.alert("Edit Entry", `Editing: ${item}\n\nIn production, this opens an edit form with confirmation dialog.`);
   }
 
-  function handleDelete(item: string) {
-    Alert.alert("Confirm Delete", `Delete "${item}"? This action will be logged in the audit trail.`, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => {} },
-    ]);
+  async function handleDelete(item: string) {
+    await confirm({
+      title: "Confirm Delete",
+      message: `Delete "${item}"? This action will be logged in the audit trail.`,
+      confirmText: "Delete",
+      destructive: true,
+    });
   }
 
   return (
@@ -365,11 +367,12 @@ function TaxonomyTab() {
 function ModelsTab({ models }: { models: typeof MOCK_MODELS }) {
   const c = colors.light;
 
-  function handleActivate(tag: string) {
-    Alert.alert("Activate Model", `Switch to model ${tag}? This will affect all future predictions.`, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Activate", onPress: () => {} },
-    ]);
+  async function handleActivate(tag: string) {
+    await confirm({
+      title: "Activate Model",
+      message: `Switch to model ${tag}? This will affect all future predictions.`,
+      confirmText: "Activate",
+    });
   }
 
   return (
