@@ -14,11 +14,7 @@ import {
 import { anthropic } from "@workspace/integrations-anthropic-ai";
 import { randomId } from "../lib/id";
 import { logger } from "../lib/logger";
-import {
-  classifySafety,
-  CRISIS_RESPONSE,
-  NSFW_RESPONSE,
-} from "../lib/safety";
+import { classifySafety, safetyResponseFor } from "../lib/safety";
 
 const router: IRouter = Router();
 
@@ -161,17 +157,18 @@ router.post("/sessions/:id/messages", async (req, res) => {
     meta: null,
   });
 
-  // Safety classification
+  // Safety classification — flags ALL inappropriate categories for admin review
   const verdict = classifySafety(trimmed);
 
-  if (verdict === "nsfw") {
+  if (verdict) {
+    const { reply, auditAction } = safetyResponseFor(verdict);
     const flagId = randomId("flag");
     await db.insert(contentFlagsTable).values({
       id: flagId,
       userId: String(userId),
       userName: String(userName || "Patient"),
       sessionId,
-      reason: "nsfw",
+      reason: verdict,
       content: trimmed,
       resolved: false,
     });
@@ -179,7 +176,7 @@ router.post("/sessions/:id/messages", async (req, res) => {
       id: randomId("aud"),
       userId: String(userId),
       userName: String(userName || "Patient"),
-      action: "user.flagged.nsfw",
+      action: auditAction,
       target: sessionId,
       meta: { excerpt: trimmed.slice(0, 120) },
     });
@@ -188,8 +185,8 @@ router.post("/sessions/:id/messages", async (req, res) => {
       id: assistantMsgId,
       sessionId,
       role: "assistant",
-      content: NSFW_RESPONSE,
-      meta: { safety: "nsfw" },
+      content: reply,
+      meta: { safety: verdict },
     });
     await db
       .update(chatSessionsTable)
@@ -208,55 +205,7 @@ router.post("/sessions/:id/messages", async (req, res) => {
     return res.json({
       userMessage: publicMessage(userMsg),
       assistantMessage: publicMessage(assistantMsg),
-      safety: "nsfw",
-    });
-  }
-
-  if (verdict === "suicide") {
-    const flagId = randomId("flag");
-    await db.insert(contentFlagsTable).values({
-      id: flagId,
-      userId: String(userId),
-      userName: String(userName || "Patient"),
-      sessionId,
-      reason: "suicide",
-      content: trimmed,
-      resolved: false,
-    });
-    await db.insert(auditLogsTable).values({
-      id: randomId("aud"),
-      userId: String(userId),
-      userName: String(userName || "Patient"),
-      action: "user.crisis.suicide",
-      target: sessionId,
-      meta: { excerpt: trimmed.slice(0, 120) },
-    });
-    const assistantMsgId = randomId("cm");
-    await db.insert(chatMessagesTable).values({
-      id: assistantMsgId,
-      sessionId,
-      role: "assistant",
-      content: CRISIS_RESPONSE,
-      meta: { safety: "suicide" },
-    });
-    await db
-      .update(chatSessionsTable)
-      .set({ updatedAt: new Date() })
-      .where(eq(chatSessionsTable.id, sessionId));
-    const userMsg = (await db
-      .select()
-      .from(chatMessagesTable)
-      .where(eq(chatMessagesTable.id, userMsgId))
-      .limit(1))[0]!;
-    const assistantMsg = (await db
-      .select()
-      .from(chatMessagesTable)
-      .where(eq(chatMessagesTable.id, assistantMsgId))
-      .limit(1))[0]!;
-    return res.json({
-      userMessage: publicMessage(userMsg),
-      assistantMessage: publicMessage(assistantMsg),
-      safety: "suicide",
+      safety: verdict,
     });
   }
 

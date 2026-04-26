@@ -7,6 +7,7 @@ import {
   FlatList,
   Linking,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -19,6 +20,8 @@ import { useColors } from "@/hooks/useColors";
 import { useToast } from "@/components/Toast";
 import {
   CAIRO_FALLBACK,
+  CITY_FALLBACKS,
+  type CityFallback,
   type GpsCoords,
   requestLocation,
 } from "@/services/locationService";
@@ -60,11 +63,31 @@ export default function HospitalsScreen() {
   const [loading, setLoading] = useState(true);
   const [coords, setCoords] = useState<GpsCoords>(CAIRO_FALLBACK);
   const [coordsApprox, setCoordsApprox] = useState(true);
+  const [fallbackCityId, setFallbackCityId] = useState<string>("cairo");
+  const [governorateFilter, setGovernorateFilter] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [openOnly, setOpenOnly] = useState(false);
   const [freeOnly, setFreeOnly] = useState(false);
   const [sort, setSort] = useState<SortKey>("distance");
+
+  const governorates = useMemo(() => {
+    const set = new Set<string>();
+    for (const h of hospitals) if (h.governorate) set.add(h.governorate);
+    return Array.from(set).sort();
+  }, [hospitals]);
+
+  function pickCity(city: CityFallback) {
+    setFallbackCityId(city.id);
+    setCoords(city.coords);
+    setCoordsApprox(true);
+    // When user picks a city manually, default the governorate filter to match
+    // (but only if that governorate exists in the loaded list)
+    const matchGov = governorates.find(
+      (g) => g.toLowerCase() === city.label.toLowerCase(),
+    );
+    if (matchGov) setGovernorateFilter(matchGov);
+  }
 
   // Debounce search input to keep filtering snappy
   useEffect(() => {
@@ -98,10 +121,10 @@ export default function HospitalsScreen() {
         setCoords(result.coords);
         setCoordsApprox(false);
       } else {
-        setCoords(CAIRO_FALLBACK);
+        // Keep whatever city the user already picked (default cairo)
         setCoordsApprox(true);
         if (result.status === "denied") {
-          toast.info("Using Cairo as your default location");
+          toast.info("Pick your city below for accurate distances");
         }
       }
     })();
@@ -141,9 +164,10 @@ export default function HospitalsScreen() {
       .filter((h) => {
         if (openOnly && !h.openStatus.isOpen) return false;
         if (freeOnly && h.reservationFee > 0) return false;
+        if (governorateFilter && h.governorate !== governorateFilter) return false;
         return true;
       });
-  }, [hospitals, coords, debouncedSearch, openOnly, freeOnly, fuse]);
+  }, [hospitals, coords, debouncedSearch, openOnly, freeOnly, governorateFilter, fuse]);
 
   const sorted = useMemo(() => {
     const arr = [...enriched];
@@ -374,11 +398,101 @@ export default function HospitalsScreen() {
 
         {coordsApprox && (
           <View style={[styles.locationBanner, { backgroundColor: c.warning + "15", borderColor: c.warning }]}>
-            <Feather name="alert-circle" size={13} color={c.warning} />
+            <Feather name="map-pin" size={13} color={c.warning} />
             <Text style={[styles.locationBannerText, { color: c.warning }]} numberOfLines={2}>
-              Using Cairo as default. Enable location for accurate distances.
+              Distances are estimated from a city centre — pick your city or enable GPS for exact results.
             </Text>
           </View>
+        )}
+
+        {coordsApprox && (
+          <View style={styles.cityRow}>
+            {CITY_FALLBACKS.map((city) => {
+              const active = fallbackCityId === city.id;
+              return (
+                <TouchableOpacity
+                  key={city.id}
+                  onPress={() => pickCity(city)}
+                  style={[
+                    styles.cityPill,
+                    {
+                      backgroundColor: active ? c.primary : c.card,
+                      borderColor: active ? c.primary : c.border,
+                    },
+                  ]}
+                >
+                  <Feather
+                    name="map-pin"
+                    size={11}
+                    color={active ? c.primaryForeground : c.mutedForeground}
+                  />
+                  <Text
+                    style={[
+                      styles.cityPillText,
+                      {
+                        color: active ? c.primaryForeground : c.foreground,
+                      },
+                    ]}
+                  >
+                    {city.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+
+        {governorates.length > 1 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ alignItems: "center", paddingRight: 12 }}
+          >
+            <TouchableOpacity
+              onPress={() => setGovernorateFilter(null)}
+              style={[
+                styles.govPill,
+                {
+                  backgroundColor: governorateFilter === null ? c.primary : c.card,
+                  borderColor: governorateFilter === null ? c.primary : c.border,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.govPillText,
+                  { color: governorateFilter === null ? c.primaryForeground : c.foreground },
+                ]}
+              >
+                All cities
+              </Text>
+            </TouchableOpacity>
+            {governorates.map((g) => {
+              const active = governorateFilter === g;
+              return (
+                <TouchableOpacity
+                  key={g}
+                  onPress={() => setGovernorateFilter(active ? null : g)}
+                  style={[
+                    styles.govPill,
+                    {
+                      backgroundColor: active ? c.primary : c.card,
+                      borderColor: active ? c.primary : c.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.govPillText,
+                      { color: active ? c.primaryForeground : c.foreground },
+                    ]}
+                  >
+                    {g}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
         )}
       </View>
 
@@ -594,6 +708,25 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   locationBannerText: { fontSize: 12, fontFamily: "Inter_500Medium", flex: 1 },
+  cityRow: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
+  cityPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  cityPillText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  govPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginRight: 6,
+  },
+  govPillText: { fontSize: 12, fontFamily: "Inter_500Medium" },
   loadingBox: { flex: 1, alignItems: "center", justifyContent: "center" },
   list: { paddingHorizontal: 16, gap: 12 },
   card: {

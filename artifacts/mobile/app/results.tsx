@@ -111,12 +111,12 @@ export default function ResultsScreen() {
           <AppButton
             title="Find Nearby Hospitals"
             onPress={() => router.push("/hospitals")}
-            variant="outline"
             fullWidth
           />
           <AppButton
             title="New Symptom Check"
             onPress={() => router.replace("/symptom-wizard")}
+            variant="outline"
             fullWidth
           />
           <AppButton

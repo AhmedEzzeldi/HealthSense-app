@@ -250,7 +250,7 @@ export default function SymptomWizardScreen() {
           </View>
         </View>
         <TouchableOpacity
-          onPress={() => router.push("/chats")}
+          onPress={() => router.push("/(tabs)/chats")}
           style={styles.iconBtn}
           hitSlop={8}
         >

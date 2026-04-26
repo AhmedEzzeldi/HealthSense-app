@@ -74,10 +74,11 @@ const SINGLE_WORD_INDEX: KeywordEntry[] = KEYWORD_INDEX.filter(
 
 const fuseSingleWord = new Fuse(SINGLE_WORD_INDEX, {
   keys: ["keyword"],
-  threshold: 0.3,
-  distance: 8,
+  threshold: 0.45,
+  distance: 100,
   minMatchCharLength: 4,
   ignoreLocation: true,
+  includeScore: true,
 });
 
 const STOP_WORDS = new Set([
@@ -117,7 +118,7 @@ export function parseSymptoms(text: string): string[] {
   for (const token of tokens) {
     if (token.length < 4) continue;
     const results = fuseSingleWord.search(token, { limit: 1 });
-    if (results.length > 0 && (results[0].score ?? 1) <= 0.3) {
+    if (results.length > 0 && (results[0].score ?? 1) <= 0.45) {
       found.add(results[0].item.symptom);
     }
   }

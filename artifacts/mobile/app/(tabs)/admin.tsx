@@ -482,6 +482,34 @@ function UsersTab({
     }
   }
 
+  async function deleteUser(u: AdminUser) {
+    if (u.id === currentUser?.id) {
+      toast.show("You cannot delete your own account.", "warning");
+      return;
+    }
+    if (u.role === "admin") {
+      toast.show("Admin accounts cannot be deleted from this panel.", "warning");
+      return;
+    }
+    const ok = await confirm({
+      title: "Delete User",
+      message: `Permanently delete ${u.name} (${u.email}) and all of their analyses? This cannot be undone.`,
+      confirmText: "Delete",
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/admin/users/${u.id}`, {
+        actorId: currentUser?.id,
+        actorName: currentUser?.name,
+      });
+      toast.show("User deleted", "success");
+      await onChanged();
+    } catch (e) {
+      toast.show((e as Error).message, "error");
+    }
+  }
+
   return (
     <View style={{ gap: 12 }}>
       <View style={[styles.searchBar, { backgroundColor: c.card, borderColor: c.border }]}>
@@ -516,25 +544,55 @@ function UsersTab({
               {u.role} · Joined {fmtDate(u.createdAt)}
             </Text>
           </View>
-          <TouchableOpacity
-            style={[
-              styles.statusBtn,
-              {
-                backgroundColor: u.status === "active" ? c.success + "15" : c.destructive + "15",
-                borderColor: u.status === "active" ? c.success : c.destructive,
-              },
-            ]}
-            onPress={() => toggleStatus(u)}
-          >
-            <Text
+          <View style={{ alignItems: "flex-end", gap: 6 }}>
+            <TouchableOpacity
               style={[
-                styles.statusBtnText,
-                { color: u.status === "active" ? c.success : c.destructive },
+                styles.statusBtn,
+                {
+                  backgroundColor: u.status === "active" ? c.success + "15" : c.destructive + "15",
+                  borderColor: u.status === "active" ? c.success : c.destructive,
+                },
               ]}
+              onPress={() => toggleStatus(u)}
             >
-              {u.status === "active" ? "Active" : "Inactive"}
-            </Text>
-          </TouchableOpacity>
+              <Text
+                style={[
+                  styles.statusBtnText,
+                  { color: u.status === "active" ? c.success : c.destructive },
+                ]}
+              >
+                {u.status === "active" ? "Active" : "Inactive"}
+              </Text>
+            </TouchableOpacity>
+            {u.role !== "admin" && u.id !== currentUser?.id && (
+              <TouchableOpacity
+                onPress={() => deleteUser(u)}
+                hitSlop={6}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                  paddingHorizontal: 8,
+                  paddingVertical: 4,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: c.destructive,
+                  backgroundColor: c.destructive + "10",
+                }}
+              >
+                <Feather name="trash-2" size={11} color={c.destructive} />
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontFamily: "Inter_600SemiBold",
+                    color: c.destructive,
+                  }}
+                >
+                  Delete
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
       ))}
     </View>

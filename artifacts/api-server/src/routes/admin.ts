@@ -8,6 +8,11 @@ import {
   diseasesTable,
   symptomsTable,
   modelsTable,
+  chatSessionsTable,
+  chatMessagesTable,
+  contentFlagsTable,
+  hospitalReviewsTable,
+  userPreferencesTable,
 } from "@workspace/db";
 import { randomId } from "../lib/id";
 
@@ -44,6 +49,68 @@ router.patch("/users/:id", async (req, res) => {
   });
   const { passwordHash: _passwordHash, ...rest } = updated[0]!;
   res.json({ user: rest });
+});
+
+router.delete("/users/:id", async (req, res) => {
+  const { id } = req.params;
+  const { actorId, actorName } = req.body || {};
+  // Admins cannot delete themselves
+  if (actorId && String(actorId) === id) {
+    return res.status(400).json({ error: "You cannot delete your own admin account." });
+  }
+  const target = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, id))
+    .limit(1);
+  if (!target.length) return res.status(404).json({ error: "User not found" });
+  const victim = target[0]!;
+  // Prevent deleting other admins via this endpoint to avoid accidents
+  if (victim.role === "admin") {
+    return res
+      .status(403)
+      .json({ error: "Cannot delete an admin account from this panel." });
+  }
+  // Cascade-style cleanup. We don't have FK constraints in the schema, but we
+  // still want to avoid orphaned rows. Delete chat messages by the user's
+  // session ids first, then everything else linked by user_id.
+  const userSessions = await db
+    .select({ id: chatSessionsTable.id })
+    .from(chatSessionsTable)
+    .where(eq(chatSessionsTable.userId, id));
+  for (const s of userSessions) {
+    await db.delete(chatMessagesTable).where(eq(chatMessagesTable.sessionId, s.id));
+  }
+  await db.delete(chatSessionsTable).where(eq(chatSessionsTable.userId, id));
+  await db.delete(historyRecordsTable).where(eq(historyRecordsTable.userId, id));
+  await db.delete(contentFlagsTable).where(eq(contentFlagsTable.userId, id));
+  await db.delete(hospitalReviewsTable).where(eq(hospitalReviewsTable.userId, id));
+  await db.delete(userPreferencesTable).where(eq(userPreferencesTable.userId, id));
+  // Audit logs are intentionally retained — we null out the user reference
+  // (the column is nullable) so the deletion record itself stays auditable.
+  await db
+    .update(auditLogsTable)
+    .set({ userId: null })
+    .where(eq(auditLogsTable.userId, id));
+
+  const deleted = await db
+    .delete(usersTable)
+    .where(eq(usersTable.id, id))
+    .returning();
+  if (!deleted.length) return res.status(404).json({ error: "User not found" });
+  await db.insert(auditLogsTable).values({
+    id: randomId("aud"),
+    userId: actorId || null,
+    userName: actorName || "Admin",
+    action: "user.delete",
+    target: victim.email,
+    meta: {
+      deletedUserId: id,
+      deletedUserName: victim.name,
+      deletedUserRole: victim.role,
+    },
+  });
+  res.json({ success: true, deletedId: id });
 });
 
 router.get("/audit-logs", async (_req, res) => {

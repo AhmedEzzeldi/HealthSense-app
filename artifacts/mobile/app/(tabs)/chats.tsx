@@ -64,9 +64,7 @@ export default function ChatsScreen() {
           },
         ]}
       >
-        <TouchableOpacity onPress={() => router.back()} hitSlop={8} style={{ width: 30 }}>
-          <Feather name="arrow-left" size={22} color={c.foreground} />
-        </TouchableOpacity>
+        <View style={{ width: 30 }} />
         <Text style={[styles.title, { color: c.foreground }]} numberOfLines={1}>
           My Conversations
         </Text>

@@ -10,7 +10,7 @@ import { router, Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import * as Notifications from "expo-notifications";
 import React, { useEffect, useRef } from "react";
-import { Platform, StatusBar, StyleSheet, View } from "react-native";
+import { Platform, StatusBar, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -27,6 +27,50 @@ import { useColors } from "@/hooks/useColors";
 import { useSettings } from "@/context/SettingsContext";
 
 SplashScreen.preventAutoHideAsync();
+
+// --- Global text-size scaling ----------------------------------------------
+// We monkey-patch <Text> once globally so any explicit fontSize style is
+// multiplied by the user's preferred scale. The scale lives on globalThis so
+// it survives Fast Refresh module re-execution, and we read it through a
+// getter inside the patched render — never close over a stale local copy.
+const TEXT_SCALE_KEY = "__hsTextScale";
+const PATCH_FLAG = "__hsTextRenderPatched";
+type ScaleHost = Record<string, number | boolean | undefined>;
+const scaleHost = globalThis as unknown as ScaleHost;
+if (typeof scaleHost[TEXT_SCALE_KEY] !== "number") scaleHost[TEXT_SCALE_KEY] = 1;
+function getTextScale(): number {
+  const v = scaleHost[TEXT_SCALE_KEY];
+  return typeof v === "number" && v > 0 ? v : 1;
+}
+
+const TextAny = Text as unknown as {
+  render?: (...args: unknown[]) => React.ReactElement | null;
+};
+if (!scaleHost[PATCH_FLAG] && typeof TextAny.render === "function") {
+  scaleHost[PATCH_FLAG] = true;
+  const orig = TextAny.render;
+  TextAny.render = function patched(...args: unknown[]) {
+    const out = orig.apply(this, args);
+    const scale = getTextScale();
+    if (!out || scale === 1 || !React.isValidElement(out)) return out;
+    const props = out.props as { style?: unknown };
+    const flat = (StyleSheet.flatten(props.style) || {}) as { fontSize?: number };
+    if (typeof flat.fontSize !== "number") return out;
+    return React.cloneElement(out as React.ReactElement<{ style?: unknown }>, {
+      style: [props.style, { fontSize: flat.fontSize * scale }],
+    });
+  };
+}
+
+function TextScaleBridge() {
+  const { scale } = useSettings();
+  // Update synchronously during render so the very next Text render sees the
+  // new value; SettingsProvider's re-render naturally cascades to all consumers.
+  if (scaleHost[TEXT_SCALE_KEY] !== scale) {
+    scaleHost[TEXT_SCALE_KEY] = scale;
+  }
+  return null;
+}
 
 if (Platform.OS !== "web") {
   Notifications.setNotificationHandler({
@@ -68,7 +112,6 @@ function RootLayoutNav() {
       <Stack.Screen name="(auth)" options={{ headerShown: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="symptom-wizard" options={{ headerShown: false }} />
-      <Stack.Screen name="chats" options={{ headerShown: false }} />
       <Stack.Screen name="results" options={{ headerShown: false }} />
       <Stack.Screen name="result-detail" options={{ headerShown: false }} />
       <Stack.Screen name="hospitals" options={{ headerShown: false }} />
@@ -135,6 +178,7 @@ export default function RootLayout() {
                 <ConfirmProvider>
                   <AuthProvider>
                     <SettingsProvider>
+                      <TextScaleBridge />
                       <HistoryProvider>
                         <ChatProvider>
                           <RootLayoutNav />
