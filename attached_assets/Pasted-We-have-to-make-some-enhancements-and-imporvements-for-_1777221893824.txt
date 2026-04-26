@@ -1,0 +1,29 @@
+We have to make some enhancements and imporvements for the whole project so it is scaled up to production ready app and the enhancements are as the following:
+
+1-Add Google log in service and make the log in persistent until the user makes a log out
+
+2- Make the chat present and not deleted whenever a log in is made , add the ability to have multi chats and if any chats are relevant with the history lpg saved use it to increase the confidence of the model in the next response
+
+3- Make the AI model more interactive so the chat is more realsitic and the confidence the patient is boosted as the model fully diagnosis the whole symptoms enterned not just the first ones ( make the AI model tone more human like)
+
+4- Add spelling mistakes tolerance for the AI model so the model is smart enough to understand what is the symptom entered by the patient even if written wrong , apply the NFSW for explicit content and flag it as inappropriate (Notify the admin with the user violating this rule)
+
+5- Make the AI model access the history diagnosis log of the patient so when asked about the same symptoms once more it can reply from previous chat history and add on it if needed
+
+6- Make the AI model handle any suicid*al replies or requests from the user and reply with relevant replies that can make the patient more quiet and ask for help ASAP
+
+7- Fix the rendering error when the confirming a deletion action in the whole project as a mythic confirm box appears before rendering the real action's change on the UI
+
+8- Apply the permission for the location feature and ask the user to accept it to applied for measuring the closest hospital based on the user's current location (Edit the logic of the hospitals page so it is interactive to the real location of the user)
+
+9- Add more hospitals covering Cairo and Alexanderia
+
+10- add a scetion of details about each hospital having all the info about it like specializations this hospital offer, clinics hours and schedule , contact info , min reservation fee and a reviews section for each hospital so the user can see and add reviews
+
+11-Make the open and closed bar above each hospital responsive to the clinics time schedule and the current time in the real life
+
+12-Add a distance filter , reviews and ratings filter , price filter for the nearby hospitals searching process so it is easier for the user to find the best hospital based on any preference of the prefernces above and enhance the search logic so it is faster predicting what the user will type
+
+13- Add notification permission and push notifications for the user when the AI model diagnosis , Add this preference in the profile page and add a toggle for turning it on or off (Check the functionality of it to make sure it is working properly)
+
+14

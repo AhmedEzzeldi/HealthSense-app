@@ -1,7 +1,8 @@
 import { Feather } from "@expo/vector-icons";
-import { router } from "expo-router";
-import React, { useEffect, useRef, useState } from "react";
+import { router, useLocalSearchParams } from "expo-router";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -14,137 +15,160 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { useHistory } from "@/context/HistoryContext";
+import { useChat, type ChatMessage } from "@/context/ChatContext";
+import { useSettings } from "@/context/SettingsContext";
+import { useColors } from "@/hooks/useColors";
+import { useToast } from "@/components/Toast";
 import { predictDiseases } from "@/services/predictionService";
 import {
   extractDuration,
   extractSeverity,
   parseSymptoms,
 } from "@/services/symptomParser";
-import colors from "@/constants/colors";
-
-interface ChatMessage {
-  id: string;
-  role: "bot" | "user";
-  text: string;
-  symptoms?: string[];
-}
+import { notifyAnalysisComplete } from "@/services/notificationService";
 
 export default function SymptomWizardScreen() {
-  const c = colors.light;
+  const c = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { addRecord } = useHistory();
+  const { settings } = useSettings();
+  const { createSession, loadMessages, sendMessage, sessions } = useChat();
+  const toast = useToast();
+  const params = useLocalSearchParams<{ sessionId?: string }>();
+
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;
   const scrollRef = useRef<ScrollView>(null);
 
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: "init-1",
-      role: "bot",
-      text:
-        "Hello, I'm HealthSense AI. 👋\n\nTell me about the symptoms you're experiencing in your own words — for example: \"I've had a fever and headache for the last 3 days, and I feel very tired.\"",
-    },
-  ]);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
-  const [collectedSymptoms, setCollectedSymptoms] = useState<string[]>([]);
-  const [duration, setDuration] = useState<string | null>(null);
-  const [severity, setSeverity] = useState<"mild" | "moderate" | "severe" | null>(
-    null
-  );
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [isTyping, setIsTyping] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
+
+  // Local symptom tracker (used when running structured analysis)
+  const collectedSymptoms = useMemo(() => {
+    const set = new Set<string>();
+    for (const m of messages) {
+      if (m.role !== "user") continue;
+      for (const s of parseSymptoms(m.content)) set.add(s);
+    }
+    return Array.from(set);
+  }, [messages]);
+
+  const duration = useMemo(() => {
+    for (const m of messages) {
+      if (m.role !== "user") continue;
+      const d = extractDuration(m.content);
+      if (d) return d;
+    }
+    return null;
+  }, [messages]);
+
+  const severity = useMemo(() => {
+    for (const m of messages) {
+      if (m.role !== "user") continue;
+      const s = extractSeverity(m.content);
+      if (s) return s;
+    }
+    return null;
+  }, [messages]);
+
+  // Initialize the session: use one passed via params, or create a fresh session
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!user) return;
+      try {
+        let sid = (params.sessionId as string | undefined) ?? null;
+        if (!sid) {
+          const s = await createSession();
+          sid = s.id;
+        }
+        if (cancelled) return;
+        setSessionId(sid);
+        const msgs = await loadMessages(sid);
+        if (cancelled) return;
+        if (msgs.length === 0) {
+          setMessages([
+            {
+              id: "init-greeting",
+              role: "assistant",
+              content:
+                "Hi, I'm HealthSense. 👋 Tell me what's bothering you in your own words — no medical jargon needed. For example: \"I've had a fever and headache for two days and I feel really tired.\"",
+              meta: null,
+              createdAt: new Date().toISOString(),
+            },
+          ]);
+        } else {
+          setMessages(msgs);
+        }
+      } catch (e) {
+        toast.error((e as Error).message);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, params.sessionId]);
 
   useEffect(() => {
-    setTimeout(() => {
-      scrollRef.current?.scrollToEnd({ animated: true });
-    }, 50);
-  }, [messages, isTyping]);
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
+  }, [messages, sending]);
 
-  function pushBotMessage(text: string, delayMs = 600) {
-    setIsTyping(true);
-    setTimeout(() => {
-      setMessages((prev) => [
-        ...prev,
-        { id: Date.now().toString() + Math.random(), role: "bot", text },
-      ]);
-      setIsTyping(false);
-    }, delayMs);
-  }
-
-  function handleSend() {
+  async function handleSend() {
     const text = input.trim();
-    if (!text || isAnalyzing) return;
-
+    if (!text || sending || analyzing || !sessionId) return;
     setInput("");
+    setSending(true);
 
-    const userMsg: ChatMessage = {
-      id: Date.now().toString() + "-u",
+    // Optimistic user message
+    const optimistic: ChatMessage = {
+      id: `optim-${Date.now()}`,
       role: "user",
-      text,
+      content: text,
+      meta: null,
+      createdAt: new Date().toISOString(),
     };
-    setMessages((prev) => [...prev, userMsg]);
+    setMessages((prev) => [...prev, optimistic]);
 
-    const newSymptoms = parseSymptoms(text);
-    const detectedDuration = extractDuration(text);
-    const detectedSeverity = extractSeverity(text);
-
-    const trulyNew = newSymptoms.filter((s) => !collectedSymptoms.includes(s));
-    const updated = Array.from(new Set([...collectedSymptoms, ...newSymptoms]));
-    setCollectedSymptoms(updated);
-
-    if (detectedDuration && !duration) setDuration(detectedDuration);
-    if (detectedSeverity && !severity) setSeverity(detectedSeverity);
-
-    let reply = "";
-    if (newSymptoms.length === 0) {
-      if (updated.length === 0) {
-        reply =
-          "I didn't quite catch a symptom in that message. Try describing how you feel — for example: \"I have a sore throat and a cough\" or \"my stomach hurts and I feel nauseous.\"";
-      } else {
-        reply = `Got it. I haven't picked up any new symptoms from that. So far I have: ${updated.join(", ")}. Is there anything else, or should I run the analysis?`;
+    try {
+      const res = await sendMessage(sessionId, text);
+      setMessages((prev) =>
+        prev
+          .filter((m) => m.id !== optimistic.id)
+          .concat([res.userMessage, res.assistantMessage]),
+      );
+      if (res.safety === "suicide") {
+        toast.warning("Crisis support resources have been shared with you.");
       }
-    } else if (trulyNew.length > 0) {
-      const intro =
-        updated.length === newSymptoms.length
-          ? "Thanks. I detected"
-          : "Thanks. I added";
-      const detectedList = trulyNew.join(", ");
-      const totalLine =
-        updated.length === newSymptoms.length
-          ? ""
-          : `\n\nAll symptoms so far (${updated.length}): ${updated.join(", ")}.`;
-      const extras: string[] = [];
-      if (detectedDuration && detectedDuration !== duration)
-        extras.push(`Duration noted: ${detectedDuration}.`);
-      if (detectedSeverity && detectedSeverity !== severity)
-        extras.push(`Severity noted: ${detectedSeverity}.`);
-      const extrasLine = extras.length ? `\n\n${extras.join(" ")}` : "";
-      const next =
-        updated.length >= 3
-          ? "\n\nWhen you're ready, tap Analyze below to get your diagnosis. You can also keep adding symptoms."
-          : "\n\nIs there anything else you're feeling?";
-      reply = `${intro}: ${detectedList}.${totalLine}${extrasLine}${next}`;
-    } else {
-      reply = `I already had those noted. Current list (${updated.length}): ${updated.join(", ")}.\n\nAdd anything else, or tap Analyze to continue.`;
+    } catch (e) {
+      // Roll back the optimistic message and surface the error
+      setMessages((prev) => prev.filter((m) => m.id !== optimistic.id));
+      toast.error((e as Error).message);
+    } finally {
+      setSending(false);
     }
-
-    pushBotMessage(reply);
   }
 
   async function runAnalysis() {
-    if (collectedSymptoms.length === 0 || isAnalyzing) return;
-    setIsAnalyzing(true);
-    pushBotMessage("Analyzing your symptoms now...", 200);
-
-    await new Promise((r) => setTimeout(r, 2000));
-
+    if (collectedSymptoms.length === 0 || analyzing) {
+      toast.info("Tell me at least one symptom first");
+      return;
+    }
+    setAnalyzing(true);
+    await new Promise((r) => setTimeout(r, 800));
     const results = predictDiseases({ symptoms: collectedSymptoms });
     const noteParts: string[] = [];
     if (duration) noteParts.push(`Duration: ${duration}`);
     if (severity) noteParts.push(`Severity: ${severity}`);
     const transcript = messages
       .filter((m) => m.role === "user")
-      .map((m) => m.text)
+      .map((m) => m.content)
       .join(" | ");
     if (transcript) noteParts.push(`Patient said: ${transcript}`);
     const notes = noteParts.join(" • ");
@@ -156,6 +180,13 @@ export default function SymptomWizardScreen() {
         results,
         notes,
       });
+      if (settings.pushEnabled && results[0]) {
+        notifyAnalysisComplete({
+          disease: results[0].disease,
+          confidence: results[0].confidence,
+          urgency: results[0].urgencyLevel,
+        });
+      }
       router.replace({ pathname: "/results", params: { recordId: record.id } });
     } else {
       router.replace({
@@ -167,21 +198,23 @@ export default function SymptomWizardScreen() {
     }
   }
 
-  function handleReset() {
-    setCollectedSymptoms([]);
-    setDuration(null);
-    setSeverity(null);
-    setMessages([
-      {
-        id: "reset-" + Date.now(),
-        role: "bot",
-        text: "I've cleared everything. Let's start fresh — describe the symptoms you're experiencing.",
-      },
-    ]);
+  if (loading) {
+    return (
+      <View style={[styles.flex, styles.center, { backgroundColor: c.background }]}>
+        <ActivityIndicator color={c.primary} />
+      </View>
+    );
   }
 
+  const currentSessionTitle =
+    sessions.find((s) => s.id === sessionId)?.title || "New chat";
+
   return (
-    <View style={[styles.flex, { backgroundColor: c.background }]}>
+    <KeyboardAvoidingView
+      style={[styles.flex, { backgroundColor: c.background }]}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      keyboardVerticalOffset={0}
+    >
       <View
         style={[
           styles.topBar,
@@ -192,184 +225,240 @@ export default function SymptomWizardScreen() {
           },
         ]}
       >
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn} hitSlop={8}>
           <Feather name="arrow-left" size={22} color={c.foreground} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <View style={styles.titleRow}>
             <View style={[styles.botAvatar, { backgroundColor: c.primary }]}>
-              <Feather name="activity" size={14} color="#fff" />
+              <Feather name="cpu" size={14} color={c.primaryForeground} />
             </View>
-            <View>
-              <Text style={[styles.headerTitle, { color: c.foreground }]}>
+            <View style={{ flex: 1 }}>
+              <Text
+                style={[styles.headerTitle, { color: c.foreground }]}
+                numberOfLines={1}
+              >
                 HealthSense AI
               </Text>
-              <View style={styles.statusRow}>
-                <View style={[styles.statusDot, { backgroundColor: c.success }]} />
-                <Text style={[styles.statusText, { color: c.mutedForeground }]}>
-                  Online · Ready to help
-                </Text>
-              </View>
+              <Text
+                style={[styles.headerSub, { color: c.mutedForeground }]}
+                numberOfLines={1}
+              >
+                {currentSessionTitle}
+              </Text>
             </View>
           </View>
         </View>
-        <TouchableOpacity onPress={handleReset} style={styles.backBtn}>
-          <Feather name="refresh-cw" size={18} color={c.mutedForeground} />
+        <TouchableOpacity
+          onPress={() => router.push("/chats")}
+          style={styles.iconBtn}
+          hitSlop={8}
+        >
+          <Feather name="message-square" size={20} color={c.foreground} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={async () => {
+            const s = await createSession();
+            router.replace({
+              pathname: "/symptom-wizard",
+              params: { sessionId: s.id },
+            });
+          }}
+          style={styles.iconBtn}
+          hitSlop={8}
+        >
+          <Feather name="plus-square" size={20} color={c.foreground} />
         </TouchableOpacity>
       </View>
 
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
-      >
-        <ScrollView
-          ref={scrollRef}
-          style={styles.flex}
-          contentContainerStyle={styles.chatContent}
-          showsVerticalScrollIndicator={false}
-        >
-          {messages.map((m) => (
-            <ChatBubble key={m.id} message={m} />
-          ))}
-
-          {isTyping && (
-            <View style={styles.botRow}>
-              <View style={[styles.botAvatarSmall, { backgroundColor: c.primary }]}>
-                <Feather name="activity" size={12} color="#fff" />
-              </View>
-              <View style={[styles.bubble, styles.botBubble, { backgroundColor: c.card, borderColor: c.border }]}>
-                <View style={styles.typingDots}>
-                  <View style={[styles.dot, { backgroundColor: c.mutedForeground }]} />
-                  <View style={[styles.dot, { backgroundColor: c.mutedForeground }]} />
-                  <View style={[styles.dot, { backgroundColor: c.mutedForeground }]} />
-                </View>
-              </View>
-            </View>
-          )}
-        </ScrollView>
-
-        {collectedSymptoms.length > 0 && (
-          <View
-            style={[
-              styles.symptomsBar,
-              { backgroundColor: c.card, borderTopColor: c.border },
-            ]}
-          >
-            <View style={styles.symptomsBarHeader}>
-              <Text style={[styles.symptomsBarLabel, { color: c.mutedForeground }]}>
-                Detected symptoms ({collectedSymptoms.length})
-              </Text>
-            </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              {collectedSymptoms.map((s) => (
-                <View
-                  key={s}
-                  style={[
-                    styles.symptomChip,
-                    { backgroundColor: c.primary + "15", borderColor: c.primary + "40" },
-                  ]}
-                >
-                  <Text style={[styles.symptomChipText, { color: c.primary }]}>
-                    {s}
-                  </Text>
-                </View>
-              ))}
-            </ScrollView>
-            <TouchableOpacity
-              style={[
-                styles.analyzeBtn,
-                {
-                  backgroundColor: isAnalyzing ? c.mutedForeground : c.primary,
-                  opacity: isAnalyzing ? 0.7 : 1,
-                },
-              ]}
-              onPress={runAnalysis}
-              disabled={isAnalyzing}
-            >
-              <Feather name="cpu" size={15} color="#fff" />
-              <Text style={styles.analyzeBtnText}>
-                {isAnalyzing ? "Analyzing..." : "Analyze with AI"}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
+      {collectedSymptoms.length > 0 && (
         <View
           style={[
-            styles.inputBar,
-            {
-              backgroundColor: c.background,
-              borderTopColor: c.border,
-              paddingBottom: insets.bottom + 12,
-            },
+            styles.symptomsBar,
+            { backgroundColor: c.muted, borderBottomColor: c.border },
           ]}
         >
-          <View
-            style={[
-              styles.inputWrap,
-              { backgroundColor: c.card, borderColor: c.border },
-            ]}
+          <Feather name="check-circle" size={13} color={c.success} />
+          <Text
+            style={[styles.symptomsBarText, { color: c.foreground }]}
+            numberOfLines={2}
           >
-            <TextInput
-              style={[styles.textInput, { color: c.foreground }]}
-              placeholder="Describe your symptoms..."
-              placeholderTextColor={c.mutedForeground}
-              value={input}
-              onChangeText={setInput}
-              onSubmitEditing={handleSend}
-              multiline
-              editable={!isAnalyzing}
-              maxLength={500}
-            />
-            <TouchableOpacity
-              style={[
-                styles.sendBtn,
-                {
-                  backgroundColor:
-                    input.trim().length > 0 && !isAnalyzing
-                      ? c.primary
-                      : c.border,
-                },
-              ]}
-              onPress={handleSend}
-              disabled={input.trim().length === 0 || isAnalyzing}
-            >
-              <Feather name="send" size={16} color="#fff" />
-            </TouchableOpacity>
-          </View>
+            <Text style={{ fontFamily: "Inter_700Bold" }}>
+              {collectedSymptoms.length} symptom
+              {collectedSymptoms.length !== 1 ? "s" : ""}:
+            </Text>{" "}
+            {collectedSymptoms.join(", ")}
+          </Text>
         </View>
-      </KeyboardAvoidingView>
-    </View>
+      )}
+
+      <ScrollView
+        ref={scrollRef}
+        style={styles.flex}
+        contentContainerStyle={[styles.chatBody, { paddingBottom: 16 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        {messages.map((m) => (
+          <MessageBubble key={m.id} message={m} />
+        ))}
+        {sending && <TypingIndicator />}
+      </ScrollView>
+
+      {collectedSymptoms.length >= 2 && !analyzing && (
+        <TouchableOpacity
+          style={[
+            styles.analyzeBtn,
+            { backgroundColor: c.success, marginHorizontal: 12 },
+          ]}
+          onPress={runAnalysis}
+        >
+          <Feather name="cpu" size={16} color={c.successForeground} />
+          <Text style={[styles.analyzeText, { color: c.successForeground }]}>
+            Analyze My Symptoms ({collectedSymptoms.length})
+          </Text>
+        </TouchableOpacity>
+      )}
+      {analyzing && (
+        <View style={[styles.analyzingRow, { backgroundColor: c.card }]}>
+          <ActivityIndicator color={c.primary} />
+          <Text style={[styles.analyzingText, { color: c.foreground }]}>
+            Running analysis…
+          </Text>
+        </View>
+      )}
+
+      <View
+        style={[
+          styles.inputBar,
+          {
+            backgroundColor: c.card,
+            borderTopColor: c.border,
+            paddingBottom: Math.max(insets.bottom, 8),
+          },
+        ]}
+      >
+        <TextInput
+          style={[
+            styles.input,
+            {
+              color: c.foreground,
+              backgroundColor: c.background,
+              borderColor: c.border,
+            },
+          ]}
+          value={input}
+          onChangeText={setInput}
+          placeholder="Describe how you're feeling…"
+          placeholderTextColor={c.mutedForeground}
+          multiline
+          maxLength={500}
+          editable={!analyzing}
+          onSubmitEditing={handleSend}
+          blurOnSubmit
+        />
+        <TouchableOpacity
+          style={[
+            styles.sendBtn,
+            {
+              backgroundColor: input.trim() && !sending ? c.primary : c.muted,
+            },
+          ]}
+          onPress={handleSend}
+          disabled={!input.trim() || sending || analyzing}
+        >
+          <Feather
+            name="send"
+            size={16}
+            color={input.trim() && !sending ? c.primaryForeground : c.mutedForeground}
+          />
+        </TouchableOpacity>
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
-function ChatBubble({ message }: { message: ChatMessage }) {
-  const c = colors.light;
-  const isBot = message.role === "bot";
+function MessageBubble({ message }: { message: ChatMessage }) {
+  const c = useColors();
+  const isUser = message.role === "user";
+  const safety = message.meta?.safety;
+  const accent =
+    safety === "suicide"
+      ? c.destructive
+      : safety === "nsfw"
+        ? c.warning
+        : null;
+
   return (
-    <View style={isBot ? styles.botRow : styles.userRow}>
-      {isBot && (
-        <View style={[styles.botAvatarSmall, { backgroundColor: c.primary }]}>
-          <Feather name="activity" size={12} color="#fff" />
+    <View
+      style={[
+        styles.bubbleRow,
+        isUser ? styles.userRow : styles.botRow,
+      ]}
+    >
+      {!isUser && (
+        <View style={[styles.bubbleAvatar, { backgroundColor: c.primary }]}>
+          <Feather name="cpu" size={11} color={c.primaryForeground} />
         </View>
       )}
       <View
         style={[
           styles.bubble,
-          isBot
-            ? [styles.botBubble, { backgroundColor: c.card, borderColor: c.border }]
-            : [styles.userBubble, { backgroundColor: c.primary }],
+          isUser
+            ? { backgroundColor: c.primary, borderBottomRightRadius: 4 }
+            : {
+                backgroundColor: c.card,
+                borderBottomLeftRadius: 4,
+                borderWidth: 1,
+                borderColor: accent ?? c.border,
+              },
+          accent ? { borderWidth: 2 } : null,
         ]}
       >
+        {accent && (
+          <View style={styles.safetyTagRow}>
+            <Feather
+              name={safety === "suicide" ? "heart" : "shield"}
+              size={11}
+              color={accent}
+            />
+            <Text style={[styles.safetyTagText, { color: accent }]}>
+              {safety === "suicide" ? "Crisis support" : "Safety reminder"}
+            </Text>
+          </View>
+        )}
         <Text
           style={[
             styles.bubbleText,
-            { color: isBot ? c.foreground : "#fff" },
+            {
+              color: isUser ? c.primaryForeground : c.foreground,
+            },
           ]}
         >
-          {message.text}
+          {message.content}
         </Text>
+      </View>
+    </View>
+  );
+}
+
+function TypingIndicator() {
+  const c = useColors();
+  return (
+    <View style={[styles.bubbleRow, styles.botRow]}>
+      <View style={[styles.bubbleAvatar, { backgroundColor: c.primary }]}>
+        <Feather name="cpu" size={11} color={c.primaryForeground} />
+      </View>
+      <View
+        style={[
+          styles.bubble,
+          { backgroundColor: c.card, borderWidth: 1, borderColor: c.border },
+        ]}
+      >
+        <View style={styles.typingDots}>
+          <View style={[styles.dot, { backgroundColor: c.mutedForeground }]} />
+          <View style={[styles.dot, { backgroundColor: c.mutedForeground }]} />
+          <View style={[styles.dot, { backgroundColor: c.mutedForeground }]} />
+        </View>
       </View>
     </View>
   );
@@ -377,109 +466,111 @@ function ChatBubble({ message }: { message: ChatMessage }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  center: { alignItems: "center", justifyContent: "center" },
   topBar: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingBottom: 12,
     borderBottomWidth: 1,
-    gap: 8,
+    gap: 4,
   },
-  backBtn: { padding: 6 },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  iconBtn: { padding: 6, alignItems: "center", justifyContent: "center" },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   botAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitle: { fontSize: 16, fontFamily: "Inter_700Bold" },
-  statusRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 1 },
-  statusDot: { width: 6, height: 6, borderRadius: 3 },
-  statusText: { fontSize: 11, fontFamily: "Inter_400Regular" },
-  chatContent: { padding: 16, gap: 12 },
-  botRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, maxWidth: "90%" },
-  userRow: { flexDirection: "row", justifyContent: "flex-end" },
-  botAvatarSmall: {
     width: 28,
     height: 28,
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
   },
-  bubble: {
-    maxWidth: "85%",
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 16,
-  },
-  botBubble: {
-    borderWidth: 1,
-    borderBottomLeftRadius: 4,
-  },
-  userBubble: {
-    borderBottomRightRadius: 4,
-  },
-  bubbleText: { fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 20 },
-  typingDots: { flexDirection: "row", gap: 4, paddingVertical: 4 },
-  dot: { width: 6, height: 6, borderRadius: 3, opacity: 0.5 },
+  headerTitle: { fontSize: 14, fontFamily: "Inter_700Bold" },
+  headerSub: { fontSize: 11, fontFamily: "Inter_500Medium" },
   symptomsBar: {
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 10,
-    borderTopWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
     gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
   },
-  symptomsBarHeader: { flexDirection: "row", justifyContent: "space-between" },
-  symptomsBarLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
-  symptomChip: {
-    borderRadius: 16,
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    marginRight: 6,
+  symptomsBarText: {
+    flex: 1,
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 16,
   },
-  symptomChipText: { fontSize: 12, fontFamily: "Inter_500Medium" },
+  chatBody: { padding: 12, gap: 10 },
+  bubbleRow: { flexDirection: "row", alignItems: "flex-end", gap: 6 },
+  userRow: { justifyContent: "flex-end" },
+  botRow: { justifyContent: "flex-start" },
+  bubbleAvatar: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  bubble: {
+    maxWidth: "82%",
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 14,
+    gap: 4,
+  },
+  bubbleText: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 19,
+  },
+  safetyTagRow: { flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 2 },
+  safetyTagText: { fontSize: 10, fontFamily: "Inter_700Bold", textTransform: "uppercase", letterSpacing: 0.6 },
+  typingDots: { flexDirection: "row", gap: 4, paddingVertical: 2 },
+  dot: { width: 6, height: 6, borderRadius: 3, opacity: 0.6 },
   analyzeBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    borderRadius: 12,
     paddingVertical: 12,
-    marginTop: 4,
+    borderRadius: 12,
+    marginBottom: 8,
   },
-  analyzeBtnText: { color: "#fff", fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  analyzeText: { fontSize: 14, fontFamily: "Inter_700Bold" },
+  analyzingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 12,
+    marginHorizontal: 12,
+    marginBottom: 8,
+    borderRadius: 12,
+  },
+  analyzingText: { fontSize: 13, fontFamily: "Inter_500Medium" },
   inputBar: {
-    paddingHorizontal: 12,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 8,
+    paddingHorizontal: 10,
     paddingTop: 8,
     borderTopWidth: 1,
   },
-  inputWrap: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    borderWidth: 1,
-    borderRadius: 22,
-    paddingLeft: 16,
-    paddingRight: 6,
-    paddingVertical: 6,
-    gap: 8,
-    minHeight: 48,
-  },
-  textInput: {
+  input: {
     flex: 1,
+    minHeight: 40,
+    maxHeight: 110,
+    borderRadius: 20,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     fontSize: 14,
     fontFamily: "Inter_400Regular",
-    paddingVertical: 6,
-    maxHeight: 100,
-    minHeight: 22,
-    ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : {}),
   },
   sendBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: "center",
     justifyContent: "center",
   },

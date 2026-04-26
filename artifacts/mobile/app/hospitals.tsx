@@ -1,11 +1,12 @@
 import { Feather } from "@expo/vector-icons";
 import { router } from "expo-router";
-import React, { useState } from "react";
+import Fuse from "fuse.js";
+import React, { useEffect, useMemo, useState } from "react";
 import {
-  Alert,
+  ActivityIndicator,
+  FlatList,
   Linking,
   Platform,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -13,95 +14,298 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import colors from "@/constants/colors";
+import { api } from "@/services/api";
+import { useColors } from "@/hooks/useColors";
+import { useToast } from "@/components/Toast";
+import {
+  CAIRO_FALLBACK,
+  type GpsCoords,
+  requestLocation,
+} from "@/services/locationService";
+import { formatKm, haversineKm } from "@/utils/distance";
+import {
+  formatScheduleList,
+  getOpenStatus,
+  statusBadge,
+  type WeeklySchedule,
+} from "@/utils/schedule";
 
-interface Hospital {
+export interface HospitalRow {
   id: string;
   name: string;
   address: string;
-  distance: string;
-  phone: string;
-  rating: number;
-  openNow: boolean;
+  city: string;
+  governorate: string;
+  lat: number;
+  lng: number;
+  phone: string | null;
+  website: string | null;
   specialties: string[];
+  schedule: WeeklySchedule;
+  reservationFee: number;
+  description: string | null;
+  avgRating: number | null;
+  reviewCount: number;
 }
 
-const MOCK_HOSPITALS: Hospital[] = [
-  {
-    id: "h1",
-    name: "Cairo University Hospital",
-    address: "Kasr El Aini St, Cairo Governorate",
-    distance: "1.2 km",
-    phone: "+20 2 2365 1078",
-    rating: 4.3,
-    openNow: true,
-    specialties: ["General Medicine", "Emergency", "Cardiology", "Neurology"],
-  },
-  {
-    id: "h2",
-    name: "Ain Shams University Hospital",
-    address: "Abbasia, Cairo Governorate",
-    distance: "3.5 km",
-    phone: "+20 2 2402 4020",
-    rating: 4.1,
-    openNow: true,
-    specialties: ["Pediatrics", "Oncology", "Emergency", "Surgery"],
-  },
-  {
-    id: "h3",
-    name: "El Agouza Hospital",
-    address: "Agouza, Giza Governorate",
-    distance: "5.1 km",
-    phone: "+20 2 3748 3590",
-    rating: 3.9,
-    openNow: false,
-    specialties: ["General Practice", "Orthopedics", "Ophthalmology"],
-  },
-  {
-    id: "h4",
-    name: "Cleopatra Hospital",
-    address: "Heliopolis, Cairo Governorate",
-    distance: "7.8 km",
-    phone: "+20 2 2414 6789",
-    rating: 4.6,
-    openNow: true,
-    specialties: ["Maternity", "Dermatology", "Urology", "Cardiology"],
-  },
-  {
-    id: "h5",
-    name: "Al Salam International Hospital",
-    address: "Maadi, Cairo Governorate",
-    distance: "9.2 km",
-    phone: "+20 2 2524 0250",
-    rating: 4.5,
-    openNow: true,
-    specialties: ["Emergency", "ICU", "Rheumatology", "ENT"],
-  },
-];
+type SortKey = "distance" | "rating" | "price";
 
 export default function HospitalsScreen() {
-  const c = colors.light;
+  const c = useColors();
   const insets = useSafeAreaInsets();
+  const toast = useToast();
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;
+
+  const [hospitals, setHospitals] = useState<HospitalRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [coords, setCoords] = useState<GpsCoords>(CAIRO_FALLBACK);
+  const [coordsApprox, setCoordsApprox] = useState(true);
   const [search, setSearch] = useState("");
-  const [filterOpen, setFilterOpen] = useState(false);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [openOnly, setOpenOnly] = useState(false);
+  const [freeOnly, setFreeOnly] = useState(false);
+  const [sort, setSort] = useState<SortKey>("distance");
 
-  const filtered = MOCK_HOSPITALS.filter(
-    (h) =>
-      h.name.toLowerCase().includes(search.toLowerCase()) ||
-      h.address.toLowerCase().includes(search.toLowerCase())
-  ).filter((h) => !filterOpen || h.openNow);
+  // Debounce search input to keep filtering snappy
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim().toLowerCase()), 200);
+    return () => clearTimeout(t);
+  }, [search]);
 
-  function callHospital(phone: string) {
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await api.get<{ hospitals: HospitalRow[] }>("/hospitals");
+        if (!cancelled) setHospitals(res.hospitals);
+      } catch (e) {
+        if (!cancelled) toast.error("Could not load hospitals");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [toast]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const result = await requestLocation();
+      if (cancelled) return;
+      if (result.coords) {
+        setCoords(result.coords);
+        setCoordsApprox(false);
+      } else {
+        setCoords(CAIRO_FALLBACK);
+        setCoordsApprox(true);
+        if (result.status === "denied") {
+          toast.info("Using Cairo as your default location");
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [toast]);
+
+  const fuse = useMemo(
+    () =>
+      new Fuse(hospitals, {
+        keys: [
+          { name: "name", weight: 0.45 },
+          { name: "specialties", weight: 0.3 },
+          { name: "address", weight: 0.15 },
+          { name: "city", weight: 0.05 },
+          { name: "governorate", weight: 0.05 },
+        ],
+        threshold: 0.4,
+        ignoreLocation: true,
+        includeScore: false,
+      }),
+    [hospitals],
+  );
+
+  const enriched = useMemo(() => {
+    const now = new Date();
+    const base = debouncedSearch
+      ? fuse.search(debouncedSearch).map((r) => r.item)
+      : hospitals;
+    return base
+      .map((h) => {
+        const distanceKm = haversineKm(coords, { lat: h.lat, lng: h.lng });
+        const open = getOpenStatus(h.schedule, now);
+        return { ...h, distanceKm, openStatus: open };
+      })
+      .filter((h) => {
+        if (openOnly && !h.openStatus.isOpen) return false;
+        if (freeOnly && h.reservationFee > 0) return false;
+        return true;
+      });
+  }, [hospitals, coords, debouncedSearch, openOnly, freeOnly, fuse]);
+
+  const sorted = useMemo(() => {
+    const arr = [...enriched];
+    if (sort === "distance") arr.sort((a, b) => a.distanceKm - b.distanceKm);
+    else if (sort === "rating")
+      arr.sort((a, b) => (b.avgRating ?? 0) - (a.avgRating ?? 0));
+    else if (sort === "price")
+      arr.sort((a, b) => a.reservationFee - b.reservationFee);
+    return arr;
+  }, [enriched, sort]);
+
+  function callHospital(phone: string | null) {
+    if (!phone) {
+      toast.info("No phone number on file");
+      return;
+    }
     Linking.openURL(`tel:${phone}`);
   }
 
-  function openDirections(name: string) {
-    const query = encodeURIComponent(name);
-    const url = Platform.OS === "ios"
-      ? `maps://?q=${query}`
-      : `https://maps.google.com/?q=${query}`;
+  function openDirections(h: { name: string; lat: number; lng: number }) {
+    const query = encodeURIComponent(h.name);
+    const url =
+      Platform.OS === "ios"
+        ? `maps://?ll=${h.lat},${h.lng}&q=${query}`
+        : `https://www.google.com/maps/search/?api=1&query=${h.lat},${h.lng}&query_place_id=${query}`;
     Linking.openURL(url);
+  }
+
+  function renderItem({ item }: { item: typeof sorted[number] }) {
+    const isOpen = item.openStatus.isOpen;
+    return (
+      <TouchableOpacity
+        style={[
+          styles.card,
+          { backgroundColor: c.card, borderColor: c.border },
+        ]}
+        onPress={() =>
+          router.push({
+            pathname: "/hospital-detail",
+            params: { id: item.id },
+          })
+        }
+        activeOpacity={0.85}
+      >
+        <View style={styles.cardHeader}>
+          <Text
+            style={[styles.hospitalName, { color: c.foreground }]}
+            numberOfLines={2}
+          >
+            {item.name}
+          </Text>
+          <View
+            style={[
+              styles.openBadge,
+              {
+                backgroundColor: isOpen ? c.success + "20" : c.muted,
+                borderColor: isOpen ? c.success : c.border,
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.openDot,
+                { backgroundColor: isOpen ? c.success : c.mutedForeground },
+              ]}
+            />
+            <Text
+              style={[
+                styles.openText,
+                { color: isOpen ? c.success : c.mutedForeground },
+              ]}
+              numberOfLines={1}
+            >
+              {statusBadge(item.openStatus)}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.metaRow}>
+          <Feather name="map-pin" size={12} color={c.mutedForeground} />
+          <Text
+            style={[styles.metaText, { color: c.mutedForeground }]}
+            numberOfLines={1}
+          >
+            {item.address}
+          </Text>
+        </View>
+
+        <View style={styles.metaPills}>
+          <View style={[styles.pill, { backgroundColor: c.primary + "15" }]}>
+            <Feather name="navigation" size={11} color={c.primary} />
+            <Text style={[styles.pillText, { color: c.primary }]}>
+              {formatKm(item.distanceKm)}
+            </Text>
+          </View>
+          {item.avgRating != null && (
+            <View style={[styles.pill, { backgroundColor: c.warning + "15" }]}>
+              <Feather name="star" size={11} color={c.warning} />
+              <Text style={[styles.pillText, { color: c.warning }]}>
+                {item.avgRating.toFixed(1)} · {item.reviewCount}
+              </Text>
+            </View>
+          )}
+          <View style={[styles.pill, { backgroundColor: c.muted }]}>
+            <Feather name="dollar-sign" size={11} color={c.foreground} />
+            <Text style={[styles.pillText, { color: c.foreground }]}>
+              {item.reservationFee === 0
+                ? "Free"
+                : `${item.reservationFee} EGP`}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.specialties}>
+          {item.specialties.slice(0, 3).map((s) => (
+            <View
+              key={s}
+              style={[
+                styles.specialtyPill,
+                { backgroundColor: c.muted, borderColor: c.border },
+              ]}
+            >
+              <Text
+                style={[styles.specialtyText, { color: c.foreground }]}
+                numberOfLines={1}
+              >
+                {s}
+              </Text>
+            </View>
+          ))}
+          {item.specialties.length > 3 && (
+            <Text style={[styles.specialtyMore, { color: c.mutedForeground }]}>
+              +{item.specialties.length - 3} more
+            </Text>
+          )}
+        </View>
+
+        <View style={styles.actionRow}>
+          <TouchableOpacity
+            style={[styles.actionBtn, { backgroundColor: c.primary }]}
+            onPress={() => callHospital(item.phone)}
+          >
+            <Feather name="phone" size={14} color={c.primaryForeground} />
+            <Text style={[styles.actionText, { color: c.primaryForeground }]}>
+              Call
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.actionBtn,
+              { backgroundColor: c.muted, borderWidth: 1, borderColor: c.border },
+            ]}
+            onPress={() => openDirections(item)}
+          >
+            <Feather name="navigation-2" size={14} color={c.foreground} />
+            <Text style={[styles.actionText, { color: c.foreground }]}>
+              Directions
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </TouchableOpacity>
+    );
   }
 
   return (
@@ -116,146 +320,202 @@ export default function HospitalsScreen() {
           },
         ]}
       >
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={styles.backBtn}
+          hitSlop={8}
+        >
           <Feather name="arrow-left" size={22} color={c.foreground} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: c.foreground }]}>Nearby Hospitals</Text>
+        <Text style={[styles.headerTitle, { color: c.foreground }]} numberOfLines={1}>
+          Nearby Hospitals
+        </Text>
         <View style={{ width: 30 }} />
       </View>
 
-      <View style={{ padding: 16, paddingTop: 12, paddingBottom: 0, gap: 10 }}>
-        <View style={[styles.searchBar, { backgroundColor: c.card, borderColor: c.border }]}>
+      <View style={{ padding: 16, paddingTop: 12, gap: 10 }}>
+        <View
+          style={[
+            styles.searchBar,
+            { backgroundColor: c.card, borderColor: c.border },
+          ]}
+        >
           <Feather name="search" size={16} color={c.mutedForeground} />
           <TextInput
             style={[styles.searchInput, { color: c.foreground }]}
-            placeholder="Search hospitals..."
+            placeholder="Search by name, area or specialty..."
             placeholderTextColor={c.mutedForeground}
             value={search}
             onChangeText={setSearch}
           />
+          {search.length > 0 && (
+            <TouchableOpacity onPress={() => setSearch("")} hitSlop={8}>
+              <Feather name="x-circle" size={16} color={c.mutedForeground} />
+            </TouchableOpacity>
+          )}
         </View>
-        <TouchableOpacity
-          style={[
-            styles.filterBtn,
-            {
-              backgroundColor: filterOpen ? c.primary : c.card,
-              borderColor: filterOpen ? c.primary : c.border,
-            },
-          ]}
-          onPress={() => setFilterOpen(!filterOpen)}
-        >
-          <Feather name="clock" size={14} color={filterOpen ? "#fff" : c.mutedForeground} />
-          <Text style={[styles.filterText, { color: filterOpen ? "#fff" : c.mutedForeground }]}>
-            Open Now
-          </Text>
-        </TouchableOpacity>
-      </View>
 
-      <ScrollView
-        contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 20 }]}
-        showsVerticalScrollIndicator={false}
-      >
-        <Text style={[styles.resultCount, { color: c.mutedForeground }]}>
-          {filtered.length} hospital{filtered.length !== 1 ? "s" : ""} found
-        </Text>
-        {filtered.map((hospital) => (
-          <HospitalCard
-            key={hospital.id}
-            hospital={hospital}
-            onCall={() => callHospital(hospital.phone)}
-            onDirections={() => openDirections(hospital.name)}
+        <View style={styles.filterRow}>
+          <FilterPill
+            active={openOnly}
+            label="Open now"
+            icon="clock"
+            onPress={() => setOpenOnly((v) => !v)}
           />
-        ))}
-        {filtered.length === 0 && (
-          <View style={styles.emptyState}>
-            <Feather name="map-pin" size={40} color={c.border} />
-            <Text style={[styles.emptyTitle, { color: c.foreground }]}>No Hospitals Found</Text>
-            <Text style={[styles.emptySub, { color: c.mutedForeground }]}>Try adjusting your search or filters.</Text>
+          <FilterPill
+            active={freeOnly}
+            label="Free"
+            icon="gift"
+            onPress={() => setFreeOnly((v) => !v)}
+          />
+          <View style={{ flex: 1 }} />
+          <SortPill value={sort} onChange={setSort} />
+        </View>
+
+        {coordsApprox && (
+          <View style={[styles.locationBanner, { backgroundColor: c.warning + "15", borderColor: c.warning }]}>
+            <Feather name="alert-circle" size={13} color={c.warning} />
+            <Text style={[styles.locationBannerText, { color: c.warning }]} numberOfLines={2}>
+              Using Cairo as default. Enable location for accurate distances.
+            </Text>
           </View>
         )}
-      </ScrollView>
+      </View>
+
+      {loading ? (
+        <View style={styles.loadingBox}>
+          <ActivityIndicator color={c.primary} />
+        </View>
+      ) : (
+        <FlatList
+          data={sorted}
+          keyExtractor={(h) => h.id}
+          renderItem={renderItem}
+          contentContainerStyle={[
+            styles.list,
+            { paddingBottom: insets.bottom + 32 },
+          ]}
+          ListEmptyComponent={
+            <View style={styles.emptyState}>
+              <Feather name="search" size={36} color={c.border} />
+              <Text style={[styles.emptyText, { color: c.mutedForeground }]}>
+                No hospitals match your filters
+              </Text>
+            </View>
+          }
+          showsVerticalScrollIndicator={false}
+        />
+      )}
     </View>
   );
 }
 
-function HospitalCard({
-  hospital,
-  onCall,
-  onDirections,
+function FilterPill({
+  active,
+  label,
+  icon,
+  onPress,
 }: {
-  hospital: Hospital;
-  onCall: () => void;
-  onDirections: () => void;
+  active: boolean;
+  label: string;
+  icon: keyof typeof Feather.glyphMap;
+  onPress: () => void;
 }) {
-  const c = colors.light;
+  const c = useColors();
   return (
-    <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
-      <View style={styles.cardTop}>
-        <View style={[styles.hospitalIcon, { backgroundColor: c.primary + "15" }]}>
-          <Feather name="plus-square" size={22} color={c.primary} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.hospitalName, { color: c.foreground }]}>{hospital.name}</Text>
-          <Text style={[styles.hospitalAddress, { color: c.mutedForeground }]}>{hospital.address}</Text>
-        </View>
+    <TouchableOpacity
+      onPress={onPress}
+      style={[
+        styles.filterPill,
+        {
+          backgroundColor: active ? c.primary : c.card,
+          borderColor: active ? c.primary : c.border,
+        },
+      ]}
+    >
+      <Feather
+        name={icon}
+        size={12}
+        color={active ? c.primaryForeground : c.mutedForeground}
+      />
+      <Text
+        style={[
+          styles.filterPillText,
+          {
+            color: active ? c.primaryForeground : c.foreground,
+          },
+        ]}
+      >
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
+const SORT_OPTIONS: Array<{ key: SortKey; label: string; icon: keyof typeof Feather.glyphMap }> = [
+  { key: "distance", label: "Closest", icon: "navigation" },
+  { key: "rating", label: "Top rated", icon: "star" },
+  { key: "price", label: "Cheapest", icon: "dollar-sign" },
+];
+
+function SortPill({ value, onChange }: { value: SortKey; onChange: (v: SortKey) => void }) {
+  const c = useColors();
+  const [open, setOpen] = useState(false);
+  const current = SORT_OPTIONS.find((o) => o.key === value)!;
+  return (
+    <View>
+      <TouchableOpacity
+        onPress={() => setOpen((v) => !v)}
+        style={[
+          styles.filterPill,
+          { backgroundColor: c.card, borderColor: c.border },
+        ]}
+      >
+        <Feather name={current.icon} size={12} color={c.primary} />
+        <Text style={[styles.filterPillText, { color: c.foreground }]}>
+          {current.label}
+        </Text>
+        <Feather name="chevron-down" size={12} color={c.mutedForeground} />
+      </TouchableOpacity>
+      {open && (
         <View
           style={[
-            styles.openBadge,
-            { backgroundColor: hospital.openNow ? c.success + "15" : c.muted },
+            styles.sortMenu,
+            { backgroundColor: c.card, borderColor: c.border },
           ]}
         >
-          <View
-            style={[
-              styles.openDot,
-              { backgroundColor: hospital.openNow ? c.success : c.mutedForeground },
-            ]}
-          />
-          <Text
-            style={[
-              styles.openText,
-              { color: hospital.openNow ? c.success : c.mutedForeground },
-            ]}
-          >
-            {hospital.openNow ? "Open" : "Closed"}
-          </Text>
+          {SORT_OPTIONS.map((o) => (
+            <TouchableOpacity
+              key={o.key}
+              style={styles.sortMenuRow}
+              onPress={() => {
+                onChange(o.key);
+                setOpen(false);
+              }}
+            >
+              <Feather
+                name={o.icon}
+                size={12}
+                color={value === o.key ? c.primary : c.mutedForeground}
+              />
+              <Text
+                style={[
+                  styles.sortMenuText,
+                  {
+                    color: value === o.key ? c.primary : c.foreground,
+                    fontFamily:
+                      value === o.key
+                        ? "Inter_600SemiBold"
+                        : "Inter_500Medium",
+                  },
+                ]}
+              >
+                {o.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
         </View>
-      </View>
-
-      <View style={styles.cardMeta}>
-        <View style={styles.metaItem}>
-          <Feather name="map-pin" size={13} color={c.mutedForeground} />
-          <Text style={[styles.metaText, { color: c.mutedForeground }]}>{hospital.distance}</Text>
-        </View>
-        <View style={styles.metaItem}>
-          <Feather name="star" size={13} color="#FFA726" />
-          <Text style={[styles.metaText, { color: c.mutedForeground }]}>{hospital.rating}</Text>
-        </View>
-      </View>
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 4 }}>
-        {hospital.specialties.map((sp, i) => (
-          <View key={i} style={[styles.specialtyChip, { backgroundColor: c.muted }]}>
-            <Text style={[styles.specialtyText, { color: c.mutedForeground }]}>{sp}</Text>
-          </View>
-        ))}
-      </ScrollView>
-
-      <View style={styles.cardActions}>
-        <TouchableOpacity
-          style={[styles.callBtn, { backgroundColor: c.success + "15", borderColor: c.success }]}
-          onPress={onCall}
-        >
-          <Feather name="phone" size={15} color={c.success} />
-          <Text style={[styles.callBtnText, { color: c.success }]}>Call</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.dirBtn, { backgroundColor: c.primary }]}
-          onPress={onDirections}
-        >
-          <Feather name="navigation" size={15} color="#fff" />
-          <Text style={styles.dirBtnText}>Directions</Text>
-        </TouchableOpacity>
-      </View>
+      )}
     </View>
   );
 }
@@ -266,54 +526,129 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingBottom: 16,
+    paddingHorizontal: 12,
+    paddingBottom: 12,
     borderBottomWidth: 1,
   },
-  backBtn: { padding: 4 },
-  headerTitle: { fontSize: 18, fontFamily: "Inter_700Bold" },
+  backBtn: { width: 30, alignItems: "flex-start" },
+  headerTitle: {
+    fontSize: 18,
+    fontFamily: "Inter_700Bold",
+    flex: 1,
+    textAlign: "center",
+  },
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 14,
     gap: 8,
-    height: 46,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
   },
-  searchInput: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular" },
-  filterBtn: {
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    paddingVertical: 0,
+  },
+  filterRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  filterPill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    borderWidth: 1,
-    borderRadius: 20,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 8,
-    alignSelf: "flex-start",
+    borderRadius: 20,
+    borderWidth: 1,
   },
-  filterText: { fontSize: 13, fontFamily: "Inter_500Medium" },
-  list: { padding: 16, gap: 12 },
-  resultCount: { fontSize: 12, fontFamily: "Inter_400Regular", marginBottom: 4 },
-  card: { borderRadius: 16, borderWidth: 1, padding: 14, gap: 10 },
-  cardTop: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-  hospitalIcon: { width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
-  hospitalName: { fontSize: 15, fontFamily: "Inter_700Bold", marginBottom: 2 },
-  hospitalAddress: { fontSize: 12, fontFamily: "Inter_400Regular" },
-  openBadge: { flexDirection: "row", alignItems: "center", gap: 5, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 4 },
+  filterPillText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  sortMenu: {
+    position: "absolute",
+    right: 0,
+    top: "100%",
+    marginTop: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingVertical: 6,
+    minWidth: 150,
+    zIndex: 10,
+    ...(Platform.OS === "web"
+      ? ({ boxShadow: "0 6px 18px rgba(0,0,0,0.15)" } as object)
+      : { elevation: 4 }),
+  },
+  sortMenuRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  sortMenuText: { fontSize: 13 },
+  locationBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    padding: 8,
+    borderWidth: 1,
+    borderRadius: 8,
+  },
+  locationBannerText: { fontSize: 12, fontFamily: "Inter_500Medium", flex: 1 },
+  loadingBox: { flex: 1, alignItems: "center", justifyContent: "center" },
+  list: { paddingHorizontal: 16, gap: 12 },
+  card: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 14,
+    gap: 8,
+  },
+  cardHeader: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
+  hospitalName: { fontSize: 15, fontFamily: "Inter_700Bold", flex: 1 },
+  openBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
+    borderWidth: 1,
+    maxWidth: 160,
+  },
   openDot: { width: 6, height: 6, borderRadius: 3 },
-  openText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
-  cardMeta: { flexDirection: "row", gap: 16 },
-  metaItem: { flexDirection: "row", alignItems: "center", gap: 5 },
-  metaText: { fontSize: 12, fontFamily: "Inter_400Regular" },
-  specialtyChip: { borderRadius: 20, paddingHorizontal: 12, paddingVertical: 5, marginRight: 6 },
-  specialtyText: { fontSize: 11, fontFamily: "Inter_400Regular" },
-  cardActions: { flexDirection: "row", gap: 10 },
-  callBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, borderWidth: 1, borderRadius: 12, paddingVertical: 10 },
-  callBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
-  dirBtn: { flex: 2, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, borderRadius: 12, paddingVertical: 10 },
-  dirBtnText: { color: "#fff", fontSize: 13, fontFamily: "Inter_600SemiBold" },
-  emptyState: { alignItems: "center", paddingTop: 60, gap: 10 },
-  emptyTitle: { fontSize: 18, fontFamily: "Inter_700Bold" },
-  emptySub: { fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "center" },
+  openText: { fontSize: 10, fontFamily: "Inter_600SemiBold" },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  metaText: { fontSize: 12, fontFamily: "Inter_400Regular", flex: 1 },
+  metaPills: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  pillText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  specialties: { flexDirection: "row", gap: 6, flexWrap: "wrap", alignItems: "center" },
+  specialtyPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+    maxWidth: 130,
+  },
+  specialtyText: { fontSize: 11, fontFamily: "Inter_500Medium" },
+  specialtyMore: { fontSize: 11, fontFamily: "Inter_500Medium" },
+  actionRow: { flexDirection: "row", gap: 8, marginTop: 4 },
+  actionBtn: {
+    flex: 1,
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  actionText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  emptyState: { paddingTop: 60, alignItems: "center", gap: 12 },
+  emptyText: { fontSize: 14, fontFamily: "Inter_500Medium" },
 });

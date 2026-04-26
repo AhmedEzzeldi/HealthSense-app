@@ -39,6 +39,74 @@ router.post("/login", async (req, res) => {
   res.json({ user: publicUser(user) });
 });
 
+router.post("/google", async (req, res) => {
+  const { token } = req.body || {};
+  if (!token) return res.status(400).json({ error: "Missing token" });
+  try {
+    const r = await fetch(
+      `https://www.googleapis.com/oauth2/v3/userinfo?access_token=${encodeURIComponent(
+        String(token),
+      )}`,
+    );
+    if (!r.ok) return res.status(401).json({ error: "Invalid Google token" });
+    const profile = (await r.json()) as {
+      email?: string;
+      name?: string;
+      sub?: string;
+      picture?: string;
+    };
+    const email = (profile.email || "").toLowerCase();
+    if (!email) return res.status(400).json({ error: "Google profile has no email" });
+    const existing = await db
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.email, email))
+      .limit(1);
+    let user = existing[0];
+    if (!user) {
+      const id = randomId("usr");
+      const inserted = await db
+        .insert(usersTable)
+        .values({
+          id,
+          name: profile.name || email.split("@")[0],
+          email,
+          passwordHash: "google:" + (profile.sub || randomId("g")),
+          role: "patient",
+          status: "active",
+          phone: null,
+          consentForHistory: true,
+          consentForResearch: false,
+        })
+        .returning();
+      user = inserted[0]!;
+      await db.insert(auditLogsTable).values({
+        id: randomId("aud"),
+        userId: user.id,
+        userName: user.name,
+        action: "user.register.google",
+        target: email,
+        meta: {},
+      });
+    }
+    if (user.status !== "active") {
+      return res.status(403).json({ error: "Account is inactive" });
+    }
+    await db.insert(auditLogsTable).values({
+      id: randomId("aud"),
+      userId: user.id,
+      userName: user.name,
+      action: "user.login.google",
+      target: email,
+      meta: {},
+    });
+    res.json({ user: publicUser(user) });
+  } catch (e) {
+    console.error("[auth.google]", e);
+    res.status(500).json({ error: "Google sign-in failed" });
+  }
+});
+
 router.post("/register", async (req, res) => {
   const { name, email, password, phone } = req.body || {};
   if (!name || !email || !password) {

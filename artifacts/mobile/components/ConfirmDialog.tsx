@@ -1,14 +1,21 @@
 import { Feather } from "@expo/vector-icons";
-import React, { createContext, useContext, useState, useCallback } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useRef,
+  useState,
+} from "react";
 import {
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
-import colors from "@/constants/colors";
+import { useColors } from "@/hooks/useColors";
 
 export interface ConfirmOptions {
   title: string;
@@ -18,8 +25,6 @@ export interface ConfirmOptions {
   destructive?: boolean;
   icon?: keyof typeof Feather.glyphMap;
 }
-
-type Resolver = (ok: boolean) => void;
 
 interface ConfirmContextValue {
   confirm: (opts: ConfirmOptions) => Promise<boolean>;
@@ -33,23 +38,40 @@ export function useConfirm(): ConfirmContextValue["confirm"] {
   return ctx.confirm;
 }
 
+/**
+ * ConfirmProvider — shows a single modal dialog at a time.
+ *
+ * Bug fixes vs. previous version:
+ *   • Resolver is held in a ref (not state) so close() always invokes the latest
+ *     resolver synchronously, avoiding stale-closure double-fires.
+ *   • If confirm() is called while a dialog is already open, the new call is
+ *     rejected immediately rather than overwriting the live dialog (no
+ *     "phantom" second modal flash).
+ *   • Modal uses animationType="none" so close is visually instant — no
+ *     fade-out lingering after the action completes.
+ */
 export function ConfirmProvider({ children }: { children: React.ReactNode }) {
   const [opts, setOpts] = useState<ConfirmOptions | null>(null);
-  const [resolver, setResolver] = useState<Resolver | null>(null);
-  const c = colors.light;
+  const resolverRef = useRef<((ok: boolean) => void) | null>(null);
+  const c = useColors();
 
   const confirm = useCallback((o: ConfirmOptions) => {
+    if (resolverRef.current) {
+      // A dialog is already open — refuse the second one rather than stack them.
+      return Promise.resolve(false);
+    }
     return new Promise<boolean>((resolve) => {
+      resolverRef.current = resolve;
       setOpts(o);
-      setResolver(() => resolve);
     });
   }, []);
 
-  function close(result: boolean) {
-    if (resolver) resolver(result);
+  const close = useCallback((result: boolean) => {
+    const r = resolverRef.current;
+    resolverRef.current = null;
     setOpts(null);
-    setResolver(null);
-  }
+    if (r) r(result);
+  }, []);
 
   const visible = !!opts;
   const isDestructive = !!opts?.destructive;
@@ -63,7 +85,8 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
       <Modal
         visible={visible}
         transparent
-        animationType="fade"
+        animationType="none"
+        statusBarTranslucent
         onRequestClose={() => close(false)}
       >
         <Pressable style={styles.backdrop} onPress={() => close(false)}>
@@ -77,15 +100,21 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
             <View
               style={[
                 styles.iconWrap,
-                { backgroundColor: accentColor + "15" },
+                { backgroundColor: accentColor + "20" },
               ]}
             >
               <Feather name={iconName} size={24} color={accentColor} />
             </View>
-            <Text style={[styles.title, { color: c.foreground }]}>
+            <Text
+              style={[styles.title, { color: c.foreground }]}
+              numberOfLines={2}
+            >
               {opts?.title}
             </Text>
-            <Text style={[styles.message, { color: c.mutedForeground }]}>
+            <Text
+              style={[styles.message, { color: c.mutedForeground }]}
+              numberOfLines={6}
+            >
               {opts?.message}
             </Text>
             <View style={styles.buttonRow}>
@@ -96,6 +125,8 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
                   { backgroundColor: c.muted, borderColor: c.border },
                 ]}
                 onPress={() => close(false)}
+                accessibilityRole="button"
+                accessibilityLabel={opts?.cancelText || "Cancel"}
               >
                 <Text style={[styles.cancelText, { color: c.foreground }]}>
                   {opts?.cancelText || "Cancel"}
@@ -104,10 +135,11 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
               <TouchableOpacity
                 style={[
                   styles.btn,
-                  styles.confirmBtn,
                   { backgroundColor: accentColor },
                 ]}
                 onPress={() => close(true)}
+                accessibilityRole="button"
+                accessibilityLabel={opts?.confirmText || "Confirm"}
               >
                 <Text style={styles.confirmText}>
                   {opts?.confirmText || "Confirm"}
@@ -124,7 +156,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.45)",
+    backgroundColor: "rgba(15, 23, 42, 0.55)",
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
@@ -137,6 +169,15 @@ const styles = StyleSheet.create({
     padding: 22,
     alignItems: "center",
     gap: 12,
+    ...(Platform.OS === "web"
+      ? ({ boxShadow: "0 12px 40px rgba(0,0,0,0.25)" } as object)
+      : {
+          shadowColor: "#000",
+          shadowOffset: { width: 0, height: 8 },
+          shadowOpacity: 0.25,
+          shadowRadius: 18,
+          elevation: 12,
+        }),
   },
   iconWrap: {
     width: 52,
@@ -160,7 +201,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   cancelBtn: { borderWidth: 1 },
-  confirmBtn: {},
   cancelText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
   confirmText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" },
 });

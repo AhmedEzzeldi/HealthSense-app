@@ -3,6 +3,9 @@ import healthRouter from "./health";
 import authRouter from "./auth";
 import historyRouter from "./history";
 import adminRouter from "./admin";
+import hospitalsRouter from "./hospitals";
+import chatRouter from "./chat";
+import preferencesRouter from "./preferences";
 
 const router: IRouter = Router();
 
@@ -10,5 +13,8 @@ router.use(healthRouter);
 router.use("/auth", authRouter);
 router.use("/history", historyRouter);
 router.use("/admin", adminRouter);
+router.use("/hospitals", hospitalsRouter);
+router.use("/chat", chatRouter);
+router.use("/preferences", preferencesRouter);
 
 export default router;

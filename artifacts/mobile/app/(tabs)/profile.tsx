@@ -13,13 +13,41 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
-import colors from "@/constants/colors";
+import { useSettings } from "@/context/SettingsContext";
+import { useToast } from "@/components/Toast";
+import { useColors } from "@/hooks/useColors";
 import { confirm } from "@/utils/confirm";
+import {
+  ensureNotificationPermission,
+  getNativePushToken,
+} from "@/services/notificationService";
+
+const THEME_OPTIONS: Array<{ value: "light" | "dark" | "system"; label: string; icon: keyof typeof Feather.glyphMap }> = [
+  { value: "system", label: "System", icon: "smartphone" },
+  { value: "light", label: "Light", icon: "sun" },
+  { value: "dark", label: "Dark", icon: "moon" },
+];
+
+const FONT_SIZE_OPTIONS: Array<{ value: "small" | "medium" | "large" | "xlarge"; label: string }> = [
+  { value: "small", label: "Small" },
+  { value: "medium", label: "Medium" },
+  { value: "large", label: "Large" },
+  { value: "xlarge", label: "Extra Large" },
+];
+
+const COLOR_BLIND_OPTIONS: Array<{ value: "none" | "protanopia" | "deuteranopia" | "tritanopia"; label: string }> = [
+  { value: "none", label: "Off" },
+  { value: "protanopia", label: "Red-blind (Protanopia)" },
+  { value: "deuteranopia", label: "Green-blind (Deuteranopia)" },
+  { value: "tritanopia", label: "Blue-blind (Tritanopia)" },
+];
 
 export default function ProfileScreen() {
-  const c = colors.light;
+  const c = useColors();
   const insets = useSafeAreaInsets();
   const { user, logout, updateProfile } = useAuth();
+  const { settings, update } = useSettings();
+  const toast = useToast();
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(user?.name || "");
@@ -41,9 +69,11 @@ export default function ProfileScreen() {
 
   async function saveChanges() {
     setSaving(true);
-    await updateProfile({ name, phone });
+    const res = await updateProfile({ name, phone });
     setSaving(false);
     setEditing(false);
+    if (res.success) toast.success("Profile updated");
+    else toast.error(res.error || "Save failed");
   }
 
   function cancelEdit() {
@@ -66,9 +96,25 @@ export default function ProfileScreen() {
 
   async function toggleConsent(
     field: "consentForHistory" | "consentForResearch",
-    val: boolean
+    val: boolean,
   ) {
     await updateProfile({ [field]: val });
+  }
+
+  async function togglePush(val: boolean) {
+    if (val) {
+      const result = await ensureNotificationPermission();
+      if (!result.granted) {
+        toast.error(result.reason || "Notification permission required");
+        return;
+      }
+      const token = await getNativePushToken();
+      await update({ pushEnabled: true, pushToken: token });
+      toast.success("Push notifications enabled");
+    } else {
+      await update({ pushEnabled: false });
+      toast.info("Push notifications disabled");
+    }
   }
 
   return (
@@ -88,7 +134,9 @@ export default function ProfileScreen() {
         <View style={{ flexDirection: "row", gap: 12 }}>
           {editing && (
             <TouchableOpacity onPress={cancelEdit}>
-              <Text style={[styles.cancelBtn, { color: c.mutedForeground }]}>Cancel</Text>
+              <Text style={[styles.cancelBtn, { color: c.mutedForeground }]}>
+                Cancel
+              </Text>
             </TouchableOpacity>
           )}
           <TouchableOpacity
@@ -112,7 +160,7 @@ export default function ProfileScreen() {
         ]}
       >
         <View style={[styles.avatarCircle, { backgroundColor: c.primary }]}>
-          <Text style={styles.avatarText}>
+          <Text style={[styles.avatarText, { color: c.primaryForeground }]}>
             {user.name?.charAt(0)?.toUpperCase() || "U"}
           </Text>
         </View>
@@ -128,9 +176,14 @@ export default function ProfileScreen() {
             placeholderTextColor={c.mutedForeground}
           />
         ) : (
-          <Text style={[styles.userName, { color: c.foreground }]}>{user.name}</Text>
+          <Text style={[styles.userName, { color: c.foreground }]} numberOfLines={1}>
+            {user.name}
+          </Text>
         )}
-        <Text style={[styles.userEmail, { color: c.mutedForeground }]}>
+        <Text
+          style={[styles.userEmail, { color: c.mutedForeground }]}
+          numberOfLines={1}
+        >
           {user.email}
         </Text>
         <View
@@ -138,19 +191,14 @@ export default function ProfileScreen() {
             styles.roleBadge,
             {
               backgroundColor:
-                user.role === "admin"
-                  ? c.secondary + "20"
-                  : c.primary + "15",
+                user.role === "admin" ? c.secondary + "20" : c.primary + "15",
             },
           ]}
         >
           <Text
             style={[
               styles.roleText,
-              {
-                color:
-                  user.role === "admin" ? c.secondary : c.primary,
-              },
+              { color: user.role === "admin" ? c.secondary : c.primary },
             ]}
           >
             {user.role === "admin" ? "Administrator" : "Patient"}
@@ -158,15 +206,7 @@ export default function ProfileScreen() {
         </View>
       </View>
 
-      <View
-        style={[
-          styles.section,
-          { backgroundColor: c.card, borderColor: c.border },
-        ]}
-      >
-        <Text style={[styles.sectionTitle, { color: c.foreground }]}>
-          Personal Information
-        </Text>
+      <Section title="Personal Information">
         <InfoRow label="Email" value={user.email} icon="mail" />
         <InfoRow
           label="Phone"
@@ -177,70 +217,150 @@ export default function ProfileScreen() {
           onEdit={setPhone}
           placeholder="Add phone number"
         />
-        {user.dob && (
-          <InfoRow label="Date of Birth" value={user.dob} icon="calendar" />
-        )}
-        {user.gender && (
-          <InfoRow label="Gender" value={user.gender} icon="user" />
-        )}
-      </View>
+      </Section>
 
-      <View
-        style={[
-          styles.section,
-          { backgroundColor: c.card, borderColor: c.border },
-        ]}
-      >
-        <Text style={[styles.sectionTitle, { color: c.foreground }]}>
-          Privacy & Consent
+      <Section title="Notifications">
+        <ToggleRow
+          icon="bell"
+          label="Push Notifications"
+          sub="Get notified when an analysis finishes"
+          value={settings.pushEnabled}
+          onChange={togglePush}
+        />
+      </Section>
+
+      <Section title="Appearance">
+        <Text style={[styles.subhead, { color: c.mutedForeground }]}>Theme</Text>
+        <View style={styles.segGroup}>
+          {THEME_OPTIONS.map((opt) => {
+            const active = settings.theme === opt.value;
+            return (
+              <TouchableOpacity
+                key={opt.value}
+                style={[
+                  styles.segItem,
+                  {
+                    backgroundColor: active ? c.primary : c.muted,
+                    borderColor: active ? c.primary : c.border,
+                  },
+                ]}
+                onPress={() => update({ theme: opt.value })}
+              >
+                <Feather
+                  name={opt.icon}
+                  size={14}
+                  color={active ? c.primaryForeground : c.foreground}
+                />
+                <Text
+                  style={[
+                    styles.segLabel,
+                    {
+                      color: active ? c.primaryForeground : c.foreground,
+                    },
+                  ]}
+                >
+                  {opt.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <Text
+          style={[styles.subhead, { color: c.mutedForeground, marginTop: 14 }]}
+        >
+          Text Size
         </Text>
-        <View style={styles.consentRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.consentLabel, { color: c.foreground }]}>
-              Store Check History
-            </Text>
-            <Text style={[styles.consentSub, { color: c.mutedForeground }]}>
-              Save your symptom checks for future reference
-            </Text>
-          </View>
-          <Switch
-            value={user.consentForHistory}
-            onValueChange={(val) => toggleConsent("consentForHistory", val)}
-            trackColor={{ false: c.border, true: c.primary + "80" }}
-            thumbColor={user.consentForHistory ? c.primary : c.mutedForeground}
-          />
+        <View style={styles.segGroup}>
+          {FONT_SIZE_OPTIONS.map((opt) => {
+            const active = settings.fontSize === opt.value;
+            return (
+              <TouchableOpacity
+                key={opt.value}
+                style={[
+                  styles.segItem,
+                  {
+                    backgroundColor: active ? c.primary : c.muted,
+                    borderColor: active ? c.primary : c.border,
+                  },
+                ]}
+                onPress={() => update({ fontSize: opt.value })}
+              >
+                <Text
+                  style={[
+                    styles.segLabel,
+                    {
+                      color: active ? c.primaryForeground : c.foreground,
+                    },
+                  ]}
+                >
+                  {opt.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
-        <View style={[styles.divider, { backgroundColor: c.border }]} />
-        <View style={styles.consentRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.consentLabel, { color: c.foreground }]}>
-              Research Contribution
-            </Text>
-            <Text style={[styles.consentSub, { color: c.mutedForeground }]}>
-              Share anonymized data to improve AI models
-            </Text>
-          </View>
-          <Switch
-            value={user.consentForResearch}
-            onValueChange={(val) => toggleConsent("consentForResearch", val)}
-            trackColor={{ false: c.border, true: c.primary + "80" }}
-            thumbColor={
-              user.consentForResearch ? c.primary : c.mutedForeground
-            }
-          />
-        </View>
-      </View>
 
-      <View
-        style={[
-          styles.section,
-          { backgroundColor: c.card, borderColor: c.border },
-        ]}
-      >
-        <Text style={[styles.sectionTitle, { color: c.foreground }]}>About</Text>
+        <Text
+          style={[styles.subhead, { color: c.mutedForeground, marginTop: 14 }]}
+        >
+          Color-Blind Mode
+        </Text>
+        <View style={[styles.segGroup, { flexWrap: "wrap" }]}>
+          {COLOR_BLIND_OPTIONS.map((opt) => {
+            const active = settings.colorBlindMode === opt.value;
+            return (
+              <TouchableOpacity
+                key={opt.value}
+                style={[
+                  styles.segItem,
+                  {
+                    backgroundColor: active ? c.primary : c.muted,
+                    borderColor: active ? c.primary : c.border,
+                    flexBasis: "48%",
+                  },
+                ]}
+                onPress={() => update({ colorBlindMode: opt.value })}
+              >
+                <Text
+                  style={[
+                    styles.segLabel,
+                    {
+                      color: active ? c.primaryForeground : c.foreground,
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {opt.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </Section>
+
+      <Section title="Privacy & Consent">
+        <ToggleRow
+          icon="archive"
+          label="Store Check History"
+          sub="Save your symptom checks for future reference"
+          value={user.consentForHistory}
+          onChange={(v) => toggleConsent("consentForHistory", v)}
+        />
+        <View style={[styles.divider, { backgroundColor: c.border }]} />
+        <ToggleRow
+          icon="bar-chart-2"
+          label="Research Contribution"
+          sub="Share anonymized data to improve AI models"
+          value={user.consentForResearch}
+          onChange={(v) => toggleConsent("consentForResearch", v)}
+        />
+      </Section>
+
+      <Section title="About">
         <InfoRow label="App Version" value="1.0.0" icon="info" />
-        <InfoRow label="Model Version" value="v2.3.1 (2025)" icon="cpu" />
-      </View>
+        <InfoRow label="Model Version" value="v2.3.1 (2026)" icon="cpu" />
+      </Section>
 
       <TouchableOpacity
         style={[styles.logoutBtn, { borderColor: c.destructive }]}
@@ -248,9 +368,61 @@ export default function ProfileScreen() {
         activeOpacity={0.8}
       >
         <Feather name="log-out" size={18} color={c.destructive} />
-        <Text style={[styles.logoutText, { color: c.destructive }]}>Sign Out</Text>
+        <Text style={[styles.logoutText, { color: c.destructive }]}>
+          Sign Out
+        </Text>
       </TouchableOpacity>
     </ScrollView>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  const c = useColors();
+  return (
+    <View
+      style={[
+        styles.section,
+        { backgroundColor: c.card, borderColor: c.border },
+      ]}
+    >
+      <Text style={[styles.sectionTitle, { color: c.foreground }]}>{title}</Text>
+      {children}
+    </View>
+  );
+}
+
+function ToggleRow({
+  icon,
+  label,
+  sub,
+  value,
+  onChange,
+}: {
+  icon: keyof typeof Feather.glyphMap;
+  label: string;
+  sub: string;
+  value: boolean;
+  onChange: (val: boolean) => void;
+}) {
+  const c = useColors();
+  return (
+    <View style={styles.consentRow}>
+      <Feather name={icon} size={16} color={c.mutedForeground} />
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.consentLabel, { color: c.foreground }]}>
+          {label}
+        </Text>
+        <Text style={[styles.consentSub, { color: c.mutedForeground }]}>
+          {sub}
+        </Text>
+      </View>
+      <Switch
+        value={value}
+        onValueChange={onChange}
+        trackColor={{ false: c.border, true: c.primary + "80" }}
+        thumbColor={value ? c.primary : c.mutedForeground}
+      />
+    </View>
   );
 }
 
@@ -271,15 +443,10 @@ function InfoRow({
   onEdit?: (val: string) => void;
   placeholder?: string;
 }) {
-  const c = colors.light;
+  const c = useColors();
   return (
     <View style={styles.infoRow}>
-      <Feather
-        name={icon}
-        size={15}
-        color={c.mutedForeground}
-        style={{ marginTop: 1 }}
-      />
+      <Feather name={icon} size={15} color={c.mutedForeground} style={{ marginTop: 1 }} />
       <View style={{ flex: 1 }}>
         <Text style={[styles.infoLabel, { color: c.mutedForeground }]}>
           {label}
@@ -296,7 +463,7 @@ function InfoRow({
             placeholderTextColor={c.mutedForeground}
           />
         ) : (
-          <Text style={[styles.infoValue, { color: c.foreground }]}>
+          <Text style={[styles.infoValue, { color: c.foreground }]} numberOfLines={1}>
             {value}
           </Text>
         )}
@@ -339,7 +506,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginBottom: 4,
   },
-  avatarText: { color: "#fff", fontSize: 28, fontFamily: "Inter_700Bold" },
+  avatarText: { fontSize: 28, fontFamily: "Inter_700Bold" },
   nameInput: {
     fontSize: 20,
     fontFamily: "Inter_600SemiBold",
@@ -363,6 +530,20 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_700Bold",
     marginBottom: 4,
   },
+  subhead: { fontSize: 12, fontFamily: "Inter_500Medium" },
+  segGroup: { flexDirection: "row", gap: 8, marginTop: 6 },
+  segItem: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 9,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  segLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
   infoRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
   infoLabel: {
     fontSize: 11,

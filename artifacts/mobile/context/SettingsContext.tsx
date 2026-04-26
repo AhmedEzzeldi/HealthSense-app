@@ -1,0 +1,193 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { Appearance } from "react-native";
+import { api } from "@/services/api";
+import { useAuth } from "@/context/AuthContext";
+import {
+  type ColorBlindMode,
+  type ColorScheme,
+  resolvePalette,
+  type Palette,
+} from "@/constants/colors";
+
+export type ThemePreference = "light" | "dark" | "system";
+export type FontSize = "small" | "medium" | "large" | "xlarge";
+export type FontFamilyPref = "default" | "rounded" | "mono";
+
+export interface SettingsState {
+  theme: ThemePreference;
+  fontSize: FontSize;
+  fontFamily: FontFamilyPref;
+  colorBlindMode: ColorBlindMode;
+  pushEnabled: boolean;
+  pushToken: string | null;
+}
+
+const DEFAULTS: SettingsState = {
+  theme: "system",
+  fontSize: "medium",
+  fontFamily: "default",
+  colorBlindMode: "none",
+  pushEnabled: true,
+  pushToken: null,
+};
+
+const FONT_SIZE_SCALE: Record<FontSize, number> = {
+  small: 0.9,
+  medium: 1.0,
+  large: 1.15,
+  xlarge: 1.3,
+};
+
+const FONT_FAMILY_MAP: Record<FontFamilyPref, {
+  regular: string;
+  medium: string;
+  semibold: string;
+  bold: string;
+}> = {
+  default: {
+    regular: "Inter_400Regular",
+    medium: "Inter_500Medium",
+    semibold: "Inter_600SemiBold",
+    bold: "Inter_700Bold",
+  },
+  rounded: {
+    regular: "System",
+    medium: "System",
+    semibold: "System",
+    bold: "System",
+  },
+  mono: {
+    regular: "Courier",
+    medium: "Courier",
+    semibold: "Courier",
+    bold: "Courier",
+  },
+};
+
+interface SettingsContextValue {
+  settings: SettingsState;
+  update: (partial: Partial<SettingsState>) => Promise<void>;
+  scheme: ColorScheme;
+  palette: Palette;
+  scale: number;
+  fonts: typeof FONT_FAMILY_MAP[FontFamilyPref];
+  isLoaded: boolean;
+}
+
+const SettingsContext = createContext<SettingsContextValue | null>(null);
+const STORAGE_KEY = "@healthsense:settings";
+
+export function SettingsProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  const [settings, setSettings] = useState<SettingsState>(DEFAULTS);
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [systemScheme, setSystemScheme] = useState<ColorScheme>(
+    (Appearance.getColorScheme() as ColorScheme) || "light",
+  );
+
+  // Listen for system color scheme changes
+  useEffect(() => {
+    const sub = Appearance.addChangeListener(({ colorScheme }) => {
+      setSystemScheme((colorScheme as ColorScheme) || "light");
+    });
+    return () => sub.remove();
+  }, []);
+
+  // Load from local storage immediately
+  useEffect(() => {
+    (async () => {
+      try {
+        const cached = await AsyncStorage.getItem(STORAGE_KEY);
+        if (cached) {
+          setSettings({ ...DEFAULTS, ...JSON.parse(cached) });
+        }
+      } catch {}
+      setIsLoaded(true);
+    })();
+  }, []);
+
+  // When user logs in, sync from server
+  useEffect(() => {
+    if (!user) return;
+    (async () => {
+      try {
+        const res = await api.get<{ preferences: SettingsState }>(
+          `/preferences/${encodeURIComponent(user.id)}`,
+        );
+        const merged = { ...DEFAULTS, ...res.preferences };
+        setSettings(merged);
+        await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+      } catch (e) {
+        console.warn("[settings] server fetch failed", (e as Error).message);
+      }
+    })();
+  }, [user]);
+
+  const update = useCallback(
+    async (partial: Partial<SettingsState>) => {
+      const next: SettingsState = { ...settings, ...partial };
+      setSettings(next);
+      try {
+        await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      if (user) {
+        try {
+          await api.patch(`/preferences/${encodeURIComponent(user.id)}`, partial);
+        } catch (e) {
+          console.warn("[settings] sync failed", (e as Error).message);
+        }
+      }
+    },
+    [settings, user],
+  );
+
+  const scheme: ColorScheme =
+    settings.theme === "system" ? systemScheme : settings.theme;
+  const palette = useMemo(
+    () => resolvePalette(scheme, settings.colorBlindMode),
+    [scheme, settings.colorBlindMode],
+  );
+  const scale = FONT_SIZE_SCALE[settings.fontSize];
+  const fonts = FONT_FAMILY_MAP[settings.fontFamily];
+
+  const value = useMemo(
+    () => ({
+      settings,
+      update,
+      scheme,
+      palette,
+      scale,
+      fonts,
+      isLoaded,
+    }),
+    [settings, update, scheme, palette, scale, fonts, isLoaded],
+  );
+
+  return (
+    <SettingsContext.Provider value={value}>
+      {children}
+    </SettingsContext.Provider>
+  );
+}
+
+export function useSettings() {
+  const ctx = useContext(SettingsContext);
+  if (!ctx) throw new Error("useSettings must be used inside SettingsProvider");
+  return ctx;
+}
+
+/**
+ * Multiplies a fontSize stylesheet value by the user's text-size scale.
+ */
+export function useScaledSize(base: number): number {
+  const { scale } = useSettings();
+  return Math.round(base * scale);
+}

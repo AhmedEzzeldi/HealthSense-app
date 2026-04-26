@@ -12,13 +12,22 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import colors from "@/constants/colors";
+import { useColors } from "@/hooks/useColors";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { useToast } from "@/components/Toast";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/services/api";
 
-type Tab = "dashboard" | "users" | "diseases" | "models" | "audit";
+type Tab = "dashboard" | "users" | "diseases" | "models" | "audit" | "flags";
+
+interface ContentFlag {
+  id: string;
+  userId: string | null;
+  reason: string;
+  text: string | null;
+  createdAt: string;
+  resolved: boolean;
+}
 
 interface AdminUser {
   id: string;
@@ -83,7 +92,7 @@ function fmtDateTime(iso: string) {
 }
 
 export default function AdminScreen() {
-  const c = colors.light;
+  const c = useColors();
   const insets = useSafeAreaInsets();
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;
   const [activeTab, setActiveTab] = useState<Tab>("dashboard");
@@ -97,17 +106,19 @@ export default function AdminScreen() {
   const [diseases, setDiseases] = useState<Disease[]>([]);
   const [symptoms, setSymptoms] = useState<Symptom[]>([]);
   const [models, setModels] = useState<MlModel[]>([]);
+  const [flags, setFlags] = useState<ContentFlag[]>([]);
   const [loaded, setLoaded] = useState(false);
 
   const loadAll = useCallback(async () => {
     try {
-      const [s, u, l, d, sy, m] = await Promise.all([
+      const [s, u, l, d, sy, m, f] = await Promise.all([
         api.get<{ stats: DashboardStats }>("/admin/dashboard-stats"),
         api.get<{ users: AdminUser[] }>("/admin/users"),
         api.get<{ logs: AuditLog[] }>("/admin/audit-logs"),
         api.get<{ diseases: Disease[] }>("/admin/diseases"),
         api.get<{ symptoms: Symptom[] }>("/admin/symptoms"),
         api.get<{ models: MlModel[] }>("/admin/models"),
+        api.get<{ flags: ContentFlag[] }>("/chat/flags").catch(() => ({ flags: [] })),
       ]);
       setStats(s.stats);
       setUsers(u.users);
@@ -115,6 +126,7 @@ export default function AdminScreen() {
       setDiseases(d.diseases);
       setSymptoms(sy.symptoms);
       setModels(m.models);
+      setFlags(f.flags ?? []);
     } catch (e) {
       console.warn("[admin] load failed", (e as Error).message);
     } finally {
@@ -132,13 +144,31 @@ export default function AdminScreen() {
     setRefreshing(false);
   }, [loadAll]);
 
+  const unresolvedFlagCount = flags.filter((f) => !f.resolved).length;
+
   const tabs: { key: Tab; label: string; icon: keyof typeof Feather.glyphMap }[] = [
     { key: "dashboard", label: "Dashboard", icon: "grid" },
     { key: "users", label: "Users", icon: "users" },
     { key: "diseases", label: "Taxonomy", icon: "book" },
     { key: "models", label: "Models", icon: "cpu" },
     { key: "audit", label: "Audit", icon: "shield" },
+    {
+      key: "flags",
+      label: unresolvedFlagCount > 0 ? `Flags (${unresolvedFlagCount})` : "Flags",
+      icon: "alert-octagon",
+    },
   ];
+
+  async function resolveFlag(flagId: string) {
+    try {
+      await api.patch(`/chat/flags/${flagId}`, { resolved: true });
+      setFlags((prev) =>
+        prev.map((f) => (f.id === flagId ? { ...f, resolved: true } : f)),
+      );
+    } catch (e) {
+      console.warn("[admin] resolve flag failed", (e as Error).message);
+    }
+  }
 
   const filteredUsers = users.filter(
     (u) =>
@@ -232,7 +262,108 @@ export default function AdminScreen() {
         {loaded && activeTab === "audit" && (
           <AuditTab logs={filteredAudit} filter={auditFilter} onFilter={setAuditFilter} />
         )}
+        {loaded && activeTab === "flags" && (
+          <FlagsTab flags={flags} onResolve={resolveFlag} />
+        )}
       </ScrollView>
+    </View>
+  );
+}
+
+function FlagsTab({
+  flags,
+  onResolve,
+}: {
+  flags: ContentFlag[];
+  onResolve: (id: string) => void;
+}) {
+  const c = useColors();
+  if (flags.length === 0) {
+    return (
+      <View style={{ paddingVertical: 30, alignItems: "center" }}>
+        <Feather name="shield" size={32} color={c.mutedForeground} />
+        <Text style={{ color: c.mutedForeground, marginTop: 8 }}>
+          No flagged content yet.
+        </Text>
+      </View>
+    );
+  }
+  return (
+    <View style={{ gap: 10 }}>
+      {flags.map((f) => (
+        <View
+          key={f.id}
+          style={{
+            backgroundColor: c.card,
+            borderColor: f.resolved ? c.border : c.destructive,
+            borderWidth: 1,
+            borderRadius: 12,
+            padding: 12,
+            opacity: f.resolved ? 0.6 : 1,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              justifyContent: "space-between",
+              alignItems: "center",
+              marginBottom: 6,
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Feather
+                name={f.reason === "nsfw" ? "alert-octagon" : "alert-triangle"}
+                size={14}
+                color={f.resolved ? c.mutedForeground : c.destructive}
+              />
+              <Text
+                style={{
+                  color: f.resolved ? c.mutedForeground : c.destructive,
+                  fontWeight: "700",
+                  fontSize: 12,
+                  textTransform: "uppercase",
+                }}
+              >
+                {f.reason}
+              </Text>
+            </View>
+            <Text style={{ color: c.mutedForeground, fontSize: 11 }}>
+              {fmtDateTime(f.createdAt)}
+            </Text>
+          </View>
+          {f.userId && (
+            <Text style={{ color: c.mutedForeground, fontSize: 11, marginBottom: 4 }}>
+              user: {f.userId}
+            </Text>
+          )}
+          {f.text && (
+            <Text
+              style={{ color: c.foreground, fontSize: 13 }}
+              numberOfLines={4}
+              ellipsizeMode="tail"
+            >
+              "{f.text}"
+            </Text>
+          )}
+          {!f.resolved && (
+            <TouchableOpacity
+              onPress={() => onResolve(f.id)}
+              style={{
+                marginTop: 8,
+                alignSelf: "flex-start",
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 8,
+                backgroundColor: c.primary,
+              }}
+            >
+              <Text style={{ color: "#fff", fontSize: 12, fontWeight: "600" }}>
+                Mark resolved
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      ))}
     </View>
   );
 }
@@ -244,7 +375,7 @@ function DashboardTab({
   stats: DashboardStats | null;
   recent: AuditLog[];
 }) {
-  const c = colors.light;
+  const c = useColors();
   if (!stats) {
     return (
       <View style={{ paddingVertical: 30, alignItems: "center" }}>
@@ -324,7 +455,7 @@ function UsersTab({
   onSearch: (s: string) => void;
   onChanged: () => Promise<void>;
 }) {
-  const c = colors.light;
+  const c = useColors();
   const confirm = useConfirm();
   const toast = useToast();
   const { user: currentUser } = useAuth();
@@ -419,7 +550,7 @@ function TaxonomyTab({
   symptoms: Symptom[];
   onChanged: () => Promise<void>;
 }) {
-  const c = colors.light;
+  const c = useColors();
   const confirm = useConfirm();
   const toast = useToast();
   const { user: currentUser } = useAuth();
@@ -550,7 +681,7 @@ function ModelsTab({
   models: MlModel[];
   onChanged: () => Promise<void>;
 }) {
-  const c = colors.light;
+  const c = useColors();
   const confirm = useConfirm();
   const toast = useToast();
   const { user: currentUser } = useAuth();
@@ -632,7 +763,7 @@ function MetaRow({
   label: string;
   value: string;
 }) {
-  const c = colors.light;
+  const c = useColors();
   return (
     <View style={styles.metaRow}>
       <Feather name={icon} size={13} color={c.mutedForeground} />
@@ -651,7 +782,7 @@ function AuditTab({
   filter: string;
   onFilter: (s: string) => void;
 }) {
-  const c = colors.light;
+  const c = useColors();
   const dotColor = (action: string) => {
     if (action.includes("USER")) return c.warning;
     if (action.includes("MODEL")) return c.success;

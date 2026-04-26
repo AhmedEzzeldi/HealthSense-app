@@ -1,24 +1,17 @@
-import { useColorScheme } from "react-native";
-
+import { useSettings } from "@/context/SettingsContext";
 import colors from "@/constants/colors";
 
 /**
- * Returns the design tokens for the current color scheme.
+ * Returns the design tokens for the current theme + color-blind mode.
  *
- * The returned object contains all color tokens for the active palette
- * plus scheme-independent values like `radius`.
- *
- * Falls back to the light palette when no dark key is defined in
- * constants/colors.ts (the scaffold ships light-only by default).
- * When a sibling web artifact's dark tokens are synced into a `dark`
- * key, this hook will automatically switch palettes based on the
- * device's appearance setting.
+ * Uses SettingsContext if available; falls back to the light palette
+ * (used briefly before the SettingsProvider has mounted).
  */
 export function useColors() {
-  const scheme = useColorScheme();
-  const palette =
-    scheme === "dark" && "dark" in colors
-      ? (colors as Record<string, typeof colors.light>).dark
-      : colors.light;
-  return { ...palette, radius: colors.radius };
+  try {
+    const { palette } = useSettings();
+    return { ...palette, radius: colors.radius };
+  } catch {
+    return { ...colors.light, radius: colors.radius };
+  }
 }

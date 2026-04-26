@@ -1,11 +1,13 @@
+import Fuse from "fuse.js";
+
 const SYMPTOM_KEYWORDS: Record<string, string[]> = {
-  Fever: ["fever", "high temperature", "hot", "burning up", "feverish", "temperature"],
+  Fever: ["fever", "high temperature", "hot", "burning up", "feverish", "temperature", "temp"],
   Chills: ["chills", "shivering", "cold sweats", "shivers"],
   Fatigue: ["tired", "exhausted", "fatigue", "no energy", "drained", "weakness", "weak", "lethargic"],
   Headache: ["headache", "head pain", "head ache", "migraine"],
   "Sore Throat": ["sore throat", "throat pain", "scratchy throat", "throat hurts"],
   Cough: ["cough", "coughing"],
-  "Runny Nose": ["runny nose", "running nose", "stuffy nose", "nasal", "congestion"],
+  "Runny Nose": ["runny nose", "running nose", "stuffy nose", "nasal congestion", "blocked nose"],
   Sneezing: ["sneeze", "sneezing"],
   "Shortness of Breath": [
     "short of breath",
@@ -16,7 +18,7 @@ const SYMPTOM_KEYWORDS: Record<string, string[]> = {
     "can't breathe",
     "out of breath",
   ],
-  "Chest Pain": ["chest pain", "chest hurt", "pain in chest", "chest tight"],
+  "Chest Pain": ["chest pain", "chest hurt", "pain in chest", "chest tight", "tightness in chest"],
   Nausea: ["nausea", "nauseous", "feel sick", "queasy"],
   Vomiting: ["vomit", "vomiting", "throwing up", "threw up"],
   Diarrhea: ["diarrhea", "diarrhoea", "loose stools", "watery stool"],
@@ -55,17 +57,71 @@ const SYMPTOM_KEYWORDS: Record<string, string[]> = {
   Bloating: ["bloating", "bloated"],
 };
 
+interface KeywordEntry {
+  symptom: string;
+  keyword: string;
+}
+
+const KEYWORD_INDEX: KeywordEntry[] = Object.entries(SYMPTOM_KEYWORDS).flatMap(
+  ([symptom, keywords]) => keywords.map((keyword) => ({ symptom, keyword })),
+);
+
+// Single-word index for fuzzy matching of misspelled standalone tokens
+// (e.g. "fevr" → "fever", "hedache" → "headache").
+const SINGLE_WORD_INDEX: KeywordEntry[] = KEYWORD_INDEX.filter(
+  (e) => !e.keyword.includes(" "),
+);
+
+const fuseSingleWord = new Fuse(SINGLE_WORD_INDEX, {
+  keys: ["keyword"],
+  threshold: 0.3,
+  distance: 8,
+  minMatchCharLength: 4,
+  ignoreLocation: true,
+});
+
+const STOP_WORDS = new Set([
+  "the","a","an","and","or","but","i","my","me","you","of","in","on","at","is",
+  "am","are","was","were","be","been","being","have","has","had","do","does",
+  "did","for","with","without","to","from","this","that","it","its","really",
+  "very","so","just","still","feel","feeling","felt","get","got","getting","ive",
+  "i've","im","i'm","yes","no","also","like","some","there","here","over","then",
+  "now","today","yesterday","since","ago","week","day","days","weeks","hours",
+  "hour",
+]);
+
+function tokenize(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9'\s]/g, " ")
+    .split(/\s+/)
+    .filter((t) => t && !STOP_WORDS.has(t));
+}
+
+/**
+ * Extracts known symptoms from free-text patient input. Order of operations:
+ *   1. Direct substring match against the multi-word keyword index (highest precision)
+ *   2. Fuzzy match (Levenshtein-based via Fuse) on each single word for spelling tolerance
+ */
 export function parseSymptoms(text: string): string[] {
   const lower = text.toLowerCase();
   const found = new Set<string>();
-  for (const [symptom, keywords] of Object.entries(SYMPTOM_KEYWORDS)) {
-    for (const kw of keywords) {
-      if (lower.includes(kw)) {
-        found.add(symptom);
-        break;
-      }
+
+  // Pass 1 — exact substring match (catches multi-word phrases reliably)
+  for (const { symptom, keyword } of KEYWORD_INDEX) {
+    if (lower.includes(keyword)) found.add(symptom);
+  }
+
+  // Pass 2 — fuzzy single-word match for misspellings
+  const tokens = tokenize(text);
+  for (const token of tokens) {
+    if (token.length < 4) continue;
+    const results = fuseSingleWord.search(token, { limit: 1 });
+    if (results.length > 0 && (results[0].score ?? 1) <= 0.3) {
+      found.add(results[0].item.symptom);
     }
   }
+
   return Array.from(found);
 }
 

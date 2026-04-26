@@ -12,7 +12,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { useHistory } from "@/context/HistoryContext";
-import colors from "@/constants/colors";
+import { useColors } from "@/hooks/useColors";
 
 const TIPS = [
   { icon: "droplet" as const, text: "Drink 8 glasses of water daily" },
@@ -22,7 +22,7 @@ const TIPS = [
 ];
 
 export default function HomeScreen() {
-  const c = colors.light;
+  const c = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { records } = useHistory();
@@ -209,7 +209,7 @@ function QuickAction({
   color: string;
   onPress: () => void;
 }) {
-  const c = colors.light;
+  const c = useColors();
   return (
     <TouchableOpacity
       style={[styles.quickItem, { backgroundColor: c.card, borderColor: c.border }]}

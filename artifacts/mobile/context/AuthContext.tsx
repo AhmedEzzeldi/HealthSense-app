@@ -19,6 +19,7 @@ interface AuthContextType {
   user: User | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  googleLogin: (token: string) => Promise<{ success: boolean; error?: string }>;
   register: (data: RegisterData) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   updateProfile: (data: Partial<User>) => Promise<{ success: boolean; error?: string }>;
@@ -93,6 +94,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  async function googleLogin(token: string) {
+    try {
+      const data = await api.post<{ user: ApiUser }>("/auth/google", { token });
+      await persist(normalize(data.user));
+      return { success: true };
+    } catch (e) {
+      return { success: false, error: (e as Error).message };
+    }
+  }
+
   async function register(data: RegisterData) {
     if (!data.email || !data.password || !data.name) {
       return { success: false, error: "All fields are required." };
@@ -131,7 +142,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, isLoading, login, register, logout, updateProfile }}
+      value={{ user, isLoading, login, googleLogin, register, logout, updateProfile }}
     >
       {children}
     </AuthContext.Provider>

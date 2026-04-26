@@ -1,6 +1,8 @@
 import { Feather } from "@expo/vector-icons";
 import { router } from "expo-router";
-import React, { useState } from "react";
+import * as WebBrowser from "expo-web-browser";
+import React, { useEffect, useState } from "react";
+import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -16,14 +18,22 @@ import { AppInput } from "@/components/AppInput";
 import { useAuth } from "@/context/AuthContext";
 import colors from "@/constants/colors";
 
+WebBrowser.maybeCompleteAuthSession();
+
 export default function LoginScreen() {
   const c = colors.light;
   const insets = useSafeAreaInsets();
-  const { login } = useAuth();
+  const { login, googleLogin } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  async function handleGoogleToken(token: string) {
+    const res = await googleLogin(token);
+    if (res.success) router.replace("/(tabs)");
+    else setError(res.error || "Google sign-in failed.");
+  }
 
   async function handleLogin() {
     setError("");
@@ -100,6 +110,17 @@ export default function LoginScreen() {
             fullWidth
             style={{ marginTop: 8 }}
           />
+
+          <View style={styles.dividerRow}>
+            <View style={[styles.dividerLine, { backgroundColor: c.border }]} />
+            <Text style={[styles.dividerText, { color: c.mutedForeground }]}>or</Text>
+            <View style={[styles.dividerLine, { backgroundColor: c.border }]} />
+          </View>
+
+          <GoogleSignInButton
+            onToken={handleGoogleToken}
+            onError={setError}
+          />
         </View>
 
         <View style={styles.demoBox}>
@@ -164,4 +185,22 @@ const styles = StyleSheet.create({
   footer: { flexDirection: "row", justifyContent: "center", marginTop: 24 },
   footerText: { fontSize: 14, fontFamily: "Inter_400Regular" },
   footerLink: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  dividerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginVertical: 16,
+  },
+  dividerLine: { flex: 1, height: 1 },
+  dividerText: { fontSize: 12, fontFamily: "Inter_500Medium" },
+  googleBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  googleText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
 });
