@@ -153,20 +153,25 @@ const webStyles = StyleSheet.create({
 });
 
 export default function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts({
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
-  });
+  const skipFontGate = Platform.OS === "web";
+  const [fontsLoaded, fontError] = useFonts(
+    skipFontGate
+      ? {}
+      : {
+          Inter_400Regular,
+          Inter_500Medium,
+          Inter_600SemiBold,
+          Inter_700Bold,
+        },
+  );
 
   useEffect(() => {
-    if (fontsLoaded || fontError) {
+    if (skipFontGate || fontsLoaded || fontError) {
       SplashScreen.hideAsync();
     }
-  }, [fontsLoaded, fontError]);
+  }, [fontsLoaded, fontError, skipFontGate]);
 
-  if (!fontsLoaded && !fontError) return null;
+  if (!skipFontGate && !fontsLoaded && !fontError) return null;
 
   return (
     <SafeAreaProvider>
