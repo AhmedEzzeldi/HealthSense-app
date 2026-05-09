@@ -1,6 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { api } from "@/services/api";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -53,60 +54,283 @@ export default function SymptomWizardScreen() {
   const [sending, setSending] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [attaching, setAttaching] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  // Web recorder refs (MediaRecorder + stream) — kept out of state to avoid re-renders.
+  const webRecorderRef = useRef<{
+    rec: MediaRecorder;
+    stream: MediaStream;
+    chunks: Blob[];
+    startedAt: number;
+  } | null>(null);
+  const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  function stopRecordTimer() {
+    if (recordTimerRef.current) {
+      clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+  }
 
   // Stop recording on unmount so the mic doesn't stay hot.
   useEffect(() => {
     return () => {
+      stopRecordTimer();
+      if (webRecorderRef.current) {
+        try {
+          webRecorderRef.current.rec.stop();
+          webRecorderRef.current.stream.getTracks().forEach((t) => t.stop());
+        } catch {}
+        webRecorderRef.current = null;
+      }
       audioRecorder.stop().catch(() => {});
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Convert a file URI (or blob URL on web) to a base64 data URL.
+  async function uriToDataUrl(uri: string, fallbackMime: string): Promise<string> {
+    const resp = await fetch(uri);
+    const blob = await resp.blob();
+    const mime = blob.type || fallbackMime;
+    return await new Promise<string>((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => {
+        const result = r.result as string;
+        // Some platforms produce "data:application/octet-stream;base64,..." for
+        // PDFs. Patch the mime if so.
+        if (result.startsWith("data:application/octet-stream") && mime !== "application/octet-stream") {
+          resolve(result.replace("data:application/octet-stream", `data:${mime}`));
+        } else {
+          resolve(result);
+        }
+      };
+      r.onerror = () => reject(new Error("Could not read file"));
+      r.readAsDataURL(blob);
+    });
+  }
+
   async function handleAttachFile() {
+    if (attaching || recording) return;
     try {
-      const res = await DocumentPicker.getDocumentAsync({
-        type: ["image/*", "application/pdf"],
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: ["image/*", "application/pdf", "text/*"],
         copyToCacheDirectory: true,
         multiple: false,
       });
-      if (res.canceled || !res.assets?.[0]) return;
-      const file = res.assets[0];
-      setInput((prev) =>
-        (prev ? prev + "\n" : "") + `📎 Attached: ${file.name} (${Math.round((file.size ?? 0) / 1024)}KB)`,
+      if (picked.canceled || !picked.assets?.[0]) return;
+      const file = picked.assets[0];
+      const sizeKb = Math.round((file.size ?? 0) / 1024);
+      if (file.size && file.size > 5_500_000) {
+        toast.error("File is too large (max ~5 MB)");
+        return;
+      }
+      setAttaching(true);
+      toast.info(`Reading ${file.name}…`);
+      const mime = file.mimeType || (file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "application/octet-stream");
+      const dataUrl = await uriToDataUrl(file.uri, mime);
+
+      const analysis = await api.post<{
+        kind: string;
+        filename: string;
+        sizeKb: number;
+        pages?: number;
+        textPreview: string;
+        summary: string;
+      }>("/files/analyze", {
+        filename: file.name,
+        mimeType: mime,
+        dataUrl,
+      });
+
+      // Compose a chat message that the assistant can react to.
+      let messageBody: string;
+      if (analysis.kind === "pdf") {
+        messageBody =
+          `📎 I attached a PDF: "${analysis.filename}" (${analysis.pages ?? "?"} pages, ${analysis.sizeKb} KB).\n\n` +
+          `Extracted text:\n${analysis.textPreview}`;
+      } else if (analysis.kind === "image") {
+        messageBody = `📎 I attached an image: "${analysis.filename}" (${analysis.sizeKb} KB). It may show a rash, X-ray, lab report, or skin concern related to my symptoms.`;
+      } else {
+        messageBody = `📎 I attached a file: "${analysis.filename}" (${analysis.sizeKb} KB).\n\n${analysis.textPreview}`;
+      }
+
+      // Send through the chat pipeline so the assistant can respond.
+      if (sessionId) {
+        const optimistic: ChatMessage = {
+          id: `optim-att-${Date.now()}`,
+          role: "user",
+          content: messageBody,
+          meta: null,
+          createdAt: new Date().toISOString(),
+        };
+        setMessages((prev) => [...prev, optimistic]);
+        setSending(true);
+        try {
+          const res = await sendMessage(sessionId, messageBody);
+          setMessages((prev) =>
+            prev
+              .filter((m) => m.id !== optimistic.id)
+              .concat([res.userMessage, res.assistantMessage]),
+          );
+        } catch (e) {
+          setMessages((prev) => prev.filter((m) => m.id !== optimistic.id));
+          throw e;
+        } finally {
+          setSending(false);
+        }
+      } else {
+        setInput((prev) => (prev ? prev + "\n" : "") + messageBody);
+      }
+      toast.success(
+        analysis.kind === "pdf"
+          ? `PDF read — ${analysis.pages ?? "?"} pages, ${sizeKb} KB`
+          : `${analysis.filename} attached`,
       );
-      toast.success("File attached — describe what it shows then send");
     } catch (e) {
-      toast.error("Could not attach file");
+      toast.error(`Could not attach file: ${(e as Error).message}`);
+    } finally {
+      setAttaching(false);
     }
   }
 
+  function startTimer() {
+    setRecordSeconds(0);
+    const startedAt = Date.now();
+    stopRecordTimer();
+    recordTimerRef.current = setInterval(() => {
+      setRecordSeconds(Math.floor((Date.now() - startedAt) / 1000));
+    }, 250);
+  }
+
   async function handleVoiceToggle() {
-    try {
-      if (!recording) {
-        if (Platform.OS !== "web") {
-          const perm = await AudioModule.requestRecordingPermissionsAsync();
-          if (!perm.granted) {
-            toast.error("Microphone permission denied");
-            return;
+    // ===== STOP =====
+    if (recording) {
+      try {
+        stopRecordTimer();
+        let dataUrl: string | null = null;
+        let mime = "audio/webm";
+        let durSec = recordSeconds;
+
+        if (Platform.OS === "web" && webRecorderRef.current) {
+          const w = webRecorderRef.current;
+          await new Promise<void>((resolve) => {
+            w.rec.onstop = () => resolve();
+            try {
+              w.rec.stop();
+            } catch {
+              resolve();
+            }
+          });
+          w.stream.getTracks().forEach((t) => t.stop());
+          const blob = new Blob(w.chunks, { type: w.rec.mimeType || "audio/webm" });
+          mime = blob.type;
+          durSec = Math.max(1, Math.round((Date.now() - w.startedAt) / 1000));
+          dataUrl = await new Promise<string>((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = () => resolve(r.result as string);
+            r.onerror = () => reject(new Error("Could not read recording"));
+            r.readAsDataURL(blob);
+          });
+          webRecorderRef.current = null;
+        } else {
+          await audioRecorder.stop();
+          durSec = Math.max(1, Math.round((audioRecorder.currentTime ?? recordSeconds) || recordSeconds));
+          const uri = audioRecorder.uri;
+          if (uri) {
+            try {
+              dataUrl = await uriToDataUrl(uri, "audio/m4a");
+              mime = "audio/m4a";
+            } catch {}
           }
+        }
+
+        setRecording(false);
+        setRecordSeconds(0);
+
+        const sizeKb = dataUrl ? Math.round((dataUrl.length * 3) / 4 / 1024) : 0;
+        const messageBody =
+          `🎤 Voice note (${durSec}s, ${mime}, ~${sizeKb} KB) — recording captured. ` +
+          `Speech-to-text is not enabled in this build, so please add a short description of what you said.`;
+
+        if (sessionId) {
+          const optimistic: ChatMessage = {
+            id: `optim-voice-${Date.now()}`,
+            role: "user",
+            content: messageBody,
+            meta: null,
+            createdAt: new Date().toISOString(),
+          };
+          setMessages((prev) => [...prev, optimistic]);
+          setSending(true);
+          try {
+            const res = await sendMessage(sessionId, messageBody);
+            setMessages((prev) =>
+              prev
+                .filter((m) => m.id !== optimistic.id)
+                .concat([res.userMessage, res.assistantMessage]),
+            );
+          } catch (e) {
+            setMessages((prev) => prev.filter((m) => m.id !== optimistic.id));
+            throw e;
+          } finally {
+            setSending(false);
+          }
+        } else {
+          setInput((prev) => (prev ? prev + "\n" : "") + messageBody);
+        }
+        toast.success(`Voice note recorded (${durSec}s)`);
+      } catch (e) {
+        toast.error(`Stop failed: ${(e as Error).message}`);
+        setRecording(false);
+        setRecordSeconds(0);
+      }
+      return;
+    }
+
+    // ===== START =====
+    try {
+      if (Platform.OS === "web") {
+        if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+          toast.error("Browser does not support microphone recording");
+          return;
+        }
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mimeCandidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", ""];
+        let chosenMime = "";
+        for (const m of mimeCandidates) {
+          if (!m || (typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(m))) {
+            chosenMime = m;
+            break;
+          }
+        }
+        const rec = chosenMime ? new MediaRecorder(stream, { mimeType: chosenMime }) : new MediaRecorder(stream);
+        const chunks: Blob[] = [];
+        rec.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+        };
+        rec.start(250);
+        webRecorderRef.current = { rec, stream, chunks, startedAt: Date.now() };
+        startTimer();
+        setRecording(true);
+        toast.info("Recording… tap stop when done");
+      } else {
+        const perm = await AudioModule.requestRecordingPermissionsAsync();
+        if (!perm.granted) {
+          toast.error("Microphone permission denied");
+          return;
         }
         await audioRecorder.prepareToRecordAsync();
         audioRecorder.record();
+        startTimer();
         setRecording(true);
-        toast.info("Recording… tap mic again to stop");
-      } else {
-        await audioRecorder.stop();
-        setRecording(false);
-        const dur = Math.max(1, Math.round((audioRecorder.currentTime ?? 0)));
-        setInput((prev) =>
-          (prev ? prev + "\n" : "") + `🎤 Voice note (${dur}s) — please type a brief description.`,
-        );
-        toast.success("Voice note saved — add a description and send");
+        toast.info("Recording… tap stop when done");
       }
     } catch (e) {
       setRecording(false);
-      toast.error("Voice recording unavailable");
+      stopRecordTimer();
+      toast.error(`Mic unavailable: ${(e as Error).message}`);
     }
   }
 
@@ -396,6 +620,61 @@ export default function SymptomWizardScreen() {
         </View>
       )}
 
+      {recording && (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            paddingHorizontal: 14,
+            paddingVertical: 8,
+            marginHorizontal: 12,
+            marginBottom: 8,
+            borderRadius: 10,
+            backgroundColor: c.destructive + "15",
+            borderWidth: 1,
+            borderColor: c.destructive,
+          }}
+        >
+          <View
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: 4,
+              backgroundColor: c.destructive,
+            }}
+          />
+          <Text style={{ flex: 1, fontFamily: "Inter_600SemiBold", fontSize: 13, color: c.destructive }}>
+            Recording… {Math.floor(recordSeconds / 60)}:{String(recordSeconds % 60).padStart(2, "0")}
+          </Text>
+          <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: c.mutedForeground }}>
+            Tap stop button to finish
+          </Text>
+        </View>
+      )}
+      {attaching && (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            paddingHorizontal: 14,
+            paddingVertical: 8,
+            marginHorizontal: 12,
+            marginBottom: 8,
+            borderRadius: 10,
+            backgroundColor: c.primary + "15",
+            borderWidth: 1,
+            borderColor: c.primary,
+          }}
+        >
+          <ActivityIndicator size="small" color={c.primary} />
+          <Text style={{ flex: 1, fontFamily: "Inter_500Medium", fontSize: 13, color: c.primary }}>
+            Reading file and extracting text…
+          </Text>
+        </View>
+      )}
+
       <View
         style={[
           styles.inputBar,
@@ -409,16 +688,20 @@ export default function SymptomWizardScreen() {
         <TouchableOpacity
           onPress={handleAttachFile}
           style={[styles.iconBtn, { padding: 8 }]}
-          disabled={analyzing || recording}
+          disabled={analyzing || recording || attaching}
           accessibilityLabel="Attach file"
           hitSlop={6}
         >
-          <Feather name="paperclip" size={20} color={c.mutedForeground} />
+          <Feather
+            name="paperclip"
+            size={20}
+            color={attaching ? c.primary : c.mutedForeground}
+          />
         </TouchableOpacity>
         <TouchableOpacity
           onPress={handleVoiceToggle}
           style={[styles.iconBtn, { padding: 8 }]}
-          disabled={analyzing}
+          disabled={analyzing || attaching}
           accessibilityLabel={recording ? "Stop recording" : "Record voice"}
           hitSlop={6}
         >

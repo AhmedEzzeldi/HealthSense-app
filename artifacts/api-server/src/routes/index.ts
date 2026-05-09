@@ -9,6 +9,7 @@ import preferencesRouter from "./preferences";
 import clinicsRouter from "./clinics";
 import appointmentsRouter from "./appointments";
 import attachmentsRouter from "./attachments";
+import filesAnalyzeRouter from "./files-analyze";
 import scansRouter from "./scans";
 
 const router: IRouter = Router();
@@ -23,6 +24,7 @@ router.use("/preferences", preferencesRouter);
 router.use("/clinics", clinicsRouter);
 router.use("/appointments", appointmentsRouter);
 router.use("/attachments", attachmentsRouter);
+router.use("/files", filesAnalyzeRouter);
 router.use("/scans", scansRouter);
 
 export default router;
