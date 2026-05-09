@@ -1,6 +1,8 @@
 import { Feather } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import * as Speech from "expo-speech";
+import { useSettings } from "@/context/SettingsContext";
 import {
   Platform,
   ScrollView,
@@ -21,9 +23,18 @@ import type { PredictionResult } from "@/context/HistoryContext";
 export default function ResultsScreen() {
   const c = colors.light;
   const insets = useSafeAreaInsets();
-  const { recordId, inline } = useLocalSearchParams<{ recordId?: string; inline?: string }>();
+  const { recordId, inline, psych } = useLocalSearchParams<{ recordId?: string; inline?: string; psych?: string }>();
   const { records } = useHistory();
+  const { settings } = useSettings();
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;
+  const [speaking, setSpeaking] = useState(false);
+  const isPsych = psych === "1";
+
+  useEffect(() => {
+    return () => {
+      Speech.stop();
+    };
+  }, []);
 
   const { symptoms, results } = useMemo<{ symptoms: string[]; results: PredictionResult[] }>(() => {
     if (recordId) {
@@ -50,6 +61,35 @@ export default function ResultsScreen() {
     "monitor"
   );
 
+  async function toggleSpeak() {
+    try {
+      if (speaking) {
+        Speech.stop();
+        setSpeaking(false);
+        return;
+      }
+      const lang = settings.language === "ar" ? "ar" : "en";
+      const lines: string[] = [];
+      lines.push(`Analysis based on ${symptoms.length} symptoms: ${symptoms.join(", ")}.`);
+      lines.push(`Urgency level is ${highestUrgency}.`);
+      results.slice(0, 3).forEach((r, i) => {
+        lines.push(
+          `Possible condition number ${i + 1}: ${r.disease}, with ${Math.round(r.confidence * 100)} percent confidence.`,
+        );
+        if (r.description) lines.push(r.description);
+      });
+      setSpeaking(true);
+      Speech.speak(lines.join(". "), {
+        language: lang,
+        onDone: () => setSpeaking(false),
+        onStopped: () => setSpeaking(false),
+        onError: () => setSpeaking(false),
+      });
+    } catch {
+      setSpeaking(false);
+    }
+  }
+
   return (
     <View style={[styles.flex, { backgroundColor: c.background }]}>
       <View
@@ -66,8 +106,28 @@ export default function ResultsScreen() {
           <Feather name="x" size={22} color={c.foreground} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: c.foreground }]}>Analysis Results</Text>
-        <View style={{ width: 30 }} />
+        <TouchableOpacity
+          onPress={toggleSpeak}
+          style={styles.backBtn}
+          accessibilityLabel={speaking ? "Stop reading aloud" : "Read aloud"}
+          hitSlop={8}
+        >
+          <Feather
+            name={speaking ? "volume-x" : "volume-2"}
+            size={22}
+            color={speaking ? c.destructive : c.primary}
+          />
+        </TouchableOpacity>
       </View>
+
+      {isPsych && (
+        <View style={[styles.psychBanner, { backgroundColor: c.secondary + "20", borderColor: c.secondary }]}>
+          <Feather name="heart" size={14} color={c.secondary} />
+          <Text style={[styles.psychBannerText, { color: c.foreground }]}>
+            Based on what you described, mental-health support may help. We've highlighted psychiatric hospitals for you.
+          </Text>
+        </View>
+      )}
 
       <ScrollView
         contentContainerStyle={[
@@ -112,8 +172,13 @@ export default function ResultsScreen() {
 
         <View style={styles.actions}>
           <AppButton
-            title="Find Nearby Hospitals"
-            onPress={() => router.push("/hospitals")}
+            title={isPsych ? "Find Psychiatric Hospitals" : "Find Nearby Hospitals"}
+            onPress={() =>
+              router.push({
+                pathname: "/hospitals",
+                params: isPsych ? { psych: "1" } : {},
+              })
+            }
             fullWidth
           />
           <AppButton
@@ -262,4 +327,15 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   disclaimerText: { fontSize: 12, fontFamily: "Inter_400Regular", flex: 1, lineHeight: 18 },
+  psychBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    margin: 16,
+    marginBottom: 0,
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  psychBannerText: { fontSize: 12, fontFamily: "Inter_500Medium", flex: 1, lineHeight: 17 },
 });

@@ -1,7 +1,8 @@
 import { Feather } from "@expo/vector-icons";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import Fuse from "fuse.js";
 import React, { useEffect, useMemo, useState } from "react";
+import { Picker } from "@react-native-picker/picker";
 import {
   ActivityIndicator,
   FlatList,
@@ -67,6 +68,8 @@ export default function HospitalsScreen() {
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;
+  const { psych } = useLocalSearchParams<{ psych?: string }>();
+  const psychOnly = psych === "1";
 
   const [hospitals, setHospitals] = useState<HospitalRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -183,9 +186,15 @@ export default function HospitalsScreen() {
         }
         if (minRating > 0 && (h.avgRating ?? 0) < minRating) return false;
         if (governorateFilter && h.governorate !== governorateFilter) return false;
+        if (psychOnly) {
+          const hasPsych = h.specialties.some((s) =>
+            /psych|mental|behavior/i.test(s),
+          );
+          if (!hasPsych) return false;
+        }
         return true;
       });
-  }, [hospitals, coords, debouncedSearch, openOnly, priceTier, minRating, governorateFilter, fuse]);
+  }, [hospitals, coords, debouncedSearch, openOnly, priceTier, minRating, governorateFilter, fuse, psychOnly]);
 
   const sorted = useMemo(() => {
     const arr = [...enriched];
@@ -370,10 +379,27 @@ export default function HospitalsScreen() {
           <Feather name="arrow-left" size={22} color={c.foreground} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: c.foreground }]} numberOfLines={1}>
-          Nearby Hospitals
+          {psychOnly ? "Psychiatric Hospitals" : "Nearby Hospitals"}
         </Text>
         <View style={{ width: 30 }} />
       </View>
+
+      {psychOnly && (
+        <View style={[{
+          flexDirection: "row", alignItems: "center", gap: 8,
+          marginHorizontal: 16, marginTop: 8, padding: 10,
+          borderRadius: 10, borderWidth: 1,
+          backgroundColor: c.secondary + "15", borderColor: c.secondary,
+        }]}>
+          <Feather name="heart" size={14} color={c.secondary} />
+          <Text style={{ flex: 1, fontSize: 12, fontFamily: "Inter_500Medium", color: c.foreground, lineHeight: 17 }}>
+            Showing hospitals with mental-health specialties.
+          </Text>
+          <TouchableOpacity onPress={() => router.replace("/hospitals")} hitSlop={6}>
+            <Feather name="x" size={14} color={c.mutedForeground} />
+          </TouchableOpacity>
+        </View>
+      )}
 
       <View style={{ padding: 16, paddingTop: 12, gap: 10 }}>
         <View
@@ -530,56 +556,32 @@ export default function HospitalsScreen() {
         )}
 
         {governorates.length > 1 && (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ alignItems: "center", paddingRight: 12 }}
-          >
-            <TouchableOpacity
-              onPress={() => setGovernorateFilter(null)}
-              style={[
-                styles.govPill,
-                {
-                  backgroundColor: governorateFilter === null ? c.primary : c.card,
-                  borderColor: governorateFilter === null ? c.primary : c.border,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.govPillText,
-                  { color: governorateFilter === null ? c.primaryForeground : c.foreground },
-                ]}
+          <View style={{
+            flexDirection: "row", alignItems: "center", gap: 8,
+            backgroundColor: c.card, borderColor: c.border, borderWidth: 1,
+            borderRadius: 10, paddingHorizontal: 12,
+          }}>
+            <Feather name="map-pin" size={14} color={c.mutedForeground} />
+            <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: c.mutedForeground }}>
+              City
+            </Text>
+            <View style={{ flex: 1 }}>
+              <Picker
+                selectedValue={governorateFilter ?? "__all__"}
+                onValueChange={(v) =>
+                  setGovernorateFilter(v === "__all__" ? null : String(v))
+                }
+                style={{ color: c.foreground, backgroundColor: "transparent" }}
+                dropdownIconColor={c.mutedForeground}
+                mode="dropdown"
               >
-                All cities
-              </Text>
-            </TouchableOpacity>
-            {governorates.map((g) => {
-              const active = governorateFilter === g;
-              return (
-                <TouchableOpacity
-                  key={g}
-                  onPress={() => setGovernorateFilter(active ? null : g)}
-                  style={[
-                    styles.govPill,
-                    {
-                      backgroundColor: active ? c.primary : c.card,
-                      borderColor: active ? c.primary : c.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.govPillText,
-                      { color: active ? c.primaryForeground : c.foreground },
-                    ]}
-                  >
-                    {g}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+                <Picker.Item label="All cities" value="__all__" />
+                {governorates.map((g) => (
+                  <Picker.Item key={g} label={g} value={g} />
+                ))}
+              </Picker>
+            </View>
+          </View>
         )}
       </View>
 

@@ -31,8 +31,8 @@ export default function LoginScreen() {
 
   async function handleGoogleToken(token: string) {
     const res = await googleLogin(token);
-    if (res.success) router.replace("/(tabs)");
-    else setError(res.error || "Google sign-in failed.");
+    // RootLayoutNav handles redirect by role; just surface errors here.
+    if (!res.success) setError(res.error || "Google sign-in failed.");
   }
 
   async function handleLogin() {
@@ -46,9 +46,10 @@ export default function LoginScreen() {
     setLoading(false);
     if (!result.success) {
       setError(result.error || "Login failed.");
-    } else {
-      router.replace("/(tabs)");
     }
+    // Don't navigate here — RootLayoutNav effect routes by role
+    // (doctor → /(doctor)/appointments, others → stay on /(tabs)).
+    // Navigating to /(tabs) first causes a brief flicker for doctors.
   }
 
   return (
@@ -134,6 +135,11 @@ export default function LoginScreen() {
             onPress={() => { setEmail("admin@healthsense.ai"); setPassword("admin123"); }}
           >
             <Text style={[styles.demoLink, { color: c.secondary }]}>Admin: admin@healthsense.ai / admin123</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => { setEmail("dr.heba.tawfik.behman@healthsense.ai"); setPassword("doctor123"); }}
+          >
+            <Text style={[styles.demoLink, { color: c.primary }]}>Doctor: dr.heba.tawfik.behman@healthsense.ai / doctor123</Text>
           </TouchableOpacity>
         </View>
 

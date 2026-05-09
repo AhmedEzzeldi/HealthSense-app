@@ -20,6 +20,12 @@ import { useSettings } from "@/context/SettingsContext";
 import { useColors } from "@/hooks/useColors";
 import { useToast } from "@/components/Toast";
 import { predictDiseases } from "@/services/predictionService";
+import * as DocumentPicker from "expo-document-picker";
+import {
+  AudioModule,
+  RecordingPresets,
+  useAudioRecorder,
+} from "expo-audio";
 import {
   extractDuration,
   extractSeverity,
@@ -46,6 +52,63 @@ export default function SymptomWizardScreen() {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+
+  // Stop recording on unmount so the mic doesn't stay hot.
+  useEffect(() => {
+    return () => {
+      audioRecorder.stop().catch(() => {});
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function handleAttachFile() {
+    try {
+      const res = await DocumentPicker.getDocumentAsync({
+        type: ["image/*", "application/pdf"],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (res.canceled || !res.assets?.[0]) return;
+      const file = res.assets[0];
+      setInput((prev) =>
+        (prev ? prev + "\n" : "") + `📎 Attached: ${file.name} (${Math.round((file.size ?? 0) / 1024)}KB)`,
+      );
+      toast.success("File attached — describe what it shows then send");
+    } catch (e) {
+      toast.error("Could not attach file");
+    }
+  }
+
+  async function handleVoiceToggle() {
+    try {
+      if (!recording) {
+        if (Platform.OS !== "web") {
+          const perm = await AudioModule.requestRecordingPermissionsAsync();
+          if (!perm.granted) {
+            toast.error("Microphone permission denied");
+            return;
+          }
+        }
+        await audioRecorder.prepareToRecordAsync();
+        audioRecorder.record();
+        setRecording(true);
+        toast.info("Recording… tap mic again to stop");
+      } else {
+        await audioRecorder.stop();
+        setRecording(false);
+        const dur = Math.max(1, Math.round((audioRecorder.currentTime ?? 0)));
+        setInput((prev) =>
+          (prev ? prev + "\n" : "") + `🎤 Voice note (${dur}s) — please type a brief description.`,
+        );
+        toast.success("Voice note saved — add a description and send");
+      }
+    } catch (e) {
+      setRecording(false);
+      toast.error("Voice recording unavailable");
+    }
+  }
 
   // Local symptom tracker (used when running structured analysis)
   const collectedSymptoms = useMemo(() => {
@@ -173,6 +236,8 @@ export default function SymptomWizardScreen() {
     if (transcript) noteParts.push(`Patient said: ${transcript}`);
     const notes = noteParts.join(" • ");
 
+    const isPsych = isPsychDisease(results[0]?.disease ?? "");
+
     if (user) {
       const record = await addRecord({
         userId: user.id,
@@ -187,12 +252,16 @@ export default function SymptomWizardScreen() {
           urgency: results[0].urgencyLevel,
         });
       }
-      router.replace({ pathname: "/results", params: { recordId: record.id } });
+      router.replace({
+        pathname: "/results",
+        params: { recordId: record.id, ...(isPsych ? { psych: "1" } : {}) },
+      });
     } else {
       router.replace({
         pathname: "/results",
         params: {
           inline: JSON.stringify({ symptoms: collectedSymptoms, results }),
+          ...(isPsych ? { psych: "1" } : {}),
         },
       });
     }
@@ -337,6 +406,28 @@ export default function SymptomWizardScreen() {
           },
         ]}
       >
+        <TouchableOpacity
+          onPress={handleAttachFile}
+          style={[styles.iconBtn, { padding: 8 }]}
+          disabled={analyzing || recording}
+          accessibilityLabel="Attach file"
+          hitSlop={6}
+        >
+          <Feather name="paperclip" size={20} color={c.mutedForeground} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={handleVoiceToggle}
+          style={[styles.iconBtn, { padding: 8 }]}
+          disabled={analyzing}
+          accessibilityLabel={recording ? "Stop recording" : "Record voice"}
+          hitSlop={6}
+        >
+          <Feather
+            name={recording ? "stop-circle" : "mic"}
+            size={20}
+            color={recording ? c.destructive : c.mutedForeground}
+          />
+        </TouchableOpacity>
         <TextInput
           style={[
             styles.input,
@@ -439,6 +530,27 @@ function MessageBubble({ message }: { message: ChatMessage }) {
       </View>
     </View>
   );
+}
+
+const PSYCH_DISEASES = [
+  "depression",
+  "anxiety",
+  "bipolar",
+  "schizophrenia",
+  "ptsd",
+  "ocd",
+  "panic",
+  "psychosis",
+  "mood disorder",
+  "eating disorder",
+  "addiction",
+  "substance use",
+  "burnout",
+];
+
+function isPsychDisease(name: string): boolean {
+  const n = name.toLowerCase();
+  return PSYCH_DISEASES.some((k) => n.includes(k));
 }
 
 function TypingIndicator() {
