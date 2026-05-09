@@ -13,6 +13,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { useHistory } from "@/context/HistoryContext";
 import { useColors } from "@/hooks/useColors";
+import { AgeBanner } from "@/components/AgeBanner";
+import { WelcomeTour } from "@/components/WelcomeTour";
 
 const TIPS = [
   { icon: "droplet" as const, text: "Drink 8 glasses of water daily" },
@@ -60,8 +62,29 @@ export default function HomeScreen() {
         </View>
       </View>
 
+      {!isAdmin && <AgeBanner />}
+      <WelcomeTour />
+
       {!isAdmin && (
         <>
+          <TouchableOpacity
+            style={[styles.checkCard, { backgroundColor: c.secondary, marginBottom: 14 }]}
+            onPress={() => router.push("/appointments")}
+            activeOpacity={0.9}
+            accessibilityRole="button"
+          >
+            <View style={styles.checkCardContent}>
+              <View>
+                <Text style={styles.checkCardTitle}>My Appointments</Text>
+                <Text style={styles.checkCardSub}>
+                  Book and manage clinic visits with QR check-in
+                </Text>
+              </View>
+              <View style={styles.checkCardIcon}>
+                <Feather name="calendar" size={22} color="#fff" />
+              </View>
+            </View>
+          </TouchableOpacity>
           <TouchableOpacity
             style={[styles.checkCard, { backgroundColor: c.primary }]}
             onPress={() => router.push("/symptom-wizard")}

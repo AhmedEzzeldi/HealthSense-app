@@ -15,6 +15,7 @@ export default function TabLayout() {
   const isWeb = Platform.OS === "web";
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
+  const isDoctor = user?.role === "doctor";
 
   return (
     <Tabs
@@ -69,7 +70,7 @@ export default function TabLayout() {
         name="chats"
         options={{
           title: "Chats",
-          href: isAdmin ? null : "/(tabs)/chats",
+          href: isAdmin || isDoctor ? null : "/(tabs)/chats",
           tabBarIcon: ({ color }) =>
             isIOS ? (
               <SymbolView name="message" tintColor={color} size={22} />
@@ -82,7 +83,7 @@ export default function TabLayout() {
         name="history"
         options={{
           title: "History",
-          href: isAdmin ? null : "/(tabs)/history",
+          href: isAdmin || isDoctor ? null : "/(tabs)/history",
           tabBarIcon: ({ color }) =>
             isIOS ? (
               <SymbolView name="clock" tintColor={color} size={22} />

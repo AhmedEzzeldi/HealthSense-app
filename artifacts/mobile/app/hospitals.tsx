@@ -52,6 +52,15 @@ export interface HospitalRow {
 }
 
 type SortKey = "distance" | "rating" | "price";
+type PriceTier = "all" | "free" | "cheap" | "moderate" | "premium";
+
+const PRICE_TIERS: Array<{ key: PriceTier; label: string; max: number; min: number }> = [
+  { key: "all", label: "Any price", min: 0, max: Infinity },
+  { key: "free", label: "Free", min: 0, max: 0 },
+  { key: "cheap", label: "≤100 EGP", min: 1, max: 100 },
+  { key: "moderate", label: "100–250", min: 100, max: 250 },
+  { key: "premium", label: "250+", min: 250, max: Infinity },
+];
 
 export default function HospitalsScreen() {
   const c = useColors();
@@ -68,7 +77,8 @@ export default function HospitalsScreen() {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [openOnly, setOpenOnly] = useState(false);
-  const [freeOnly, setFreeOnly] = useState(false);
+  const [priceTier, setPriceTier] = useState<PriceTier>("all");
+  const [minRating, setMinRating] = useState(0);
   const [sort, setSort] = useState<SortKey>("distance");
 
   const governorates = useMemo(() => {
@@ -163,11 +173,19 @@ export default function HospitalsScreen() {
       })
       .filter((h) => {
         if (openOnly && !h.openStatus.isOpen) return false;
-        if (freeOnly && h.reservationFee > 0) return false;
+        const tier = PRICE_TIERS.find((t) => t.key === priceTier)!;
+        if (priceTier !== "all") {
+          if (priceTier === "free" && h.reservationFee !== 0) return false;
+          if (priceTier !== "free") {
+            if (h.reservationFee < tier.min || h.reservationFee > tier.max)
+              return false;
+          }
+        }
+        if (minRating > 0 && (h.avgRating ?? 0) < minRating) return false;
         if (governorateFilter && h.governorate !== governorateFilter) return false;
         return true;
       });
-  }, [hospitals, coords, debouncedSearch, openOnly, freeOnly, governorateFilter, fuse]);
+  }, [hospitals, coords, debouncedSearch, openOnly, priceTier, minRating, governorateFilter, fuse]);
 
   const sorted = useMemo(() => {
     const arr = [...enriched];
@@ -386,15 +404,84 @@ export default function HospitalsScreen() {
             icon="clock"
             onPress={() => setOpenOnly((v) => !v)}
           />
-          <FilterPill
-            active={freeOnly}
-            label="Free"
-            icon="gift"
-            onPress={() => setFreeOnly((v) => !v)}
-          />
           <View style={{ flex: 1 }} />
           <SortPill value={sort} onChange={setSort} />
         </View>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 6, alignItems: "center", paddingRight: 12 }}
+        >
+          {PRICE_TIERS.map((tier) => {
+            const active = priceTier === tier.key;
+            return (
+              <TouchableOpacity
+                key={tier.key}
+                onPress={() => setPriceTier(tier.key)}
+                style={[
+                  styles.cityPill,
+                  {
+                    backgroundColor: active ? c.primary : c.card,
+                    borderColor: active ? c.primary : c.border,
+                  },
+                ]}
+              >
+                <Feather
+                  name="dollar-sign"
+                  size={11}
+                  color={active ? c.primaryForeground : c.mutedForeground}
+                />
+                <Text
+                  style={[
+                    styles.cityPillText,
+                    { color: active ? c.primaryForeground : c.foreground },
+                  ]}
+                >
+                  {tier.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 6, alignItems: "center", paddingRight: 12 }}
+        >
+          {[0, 3, 4, 4.5].map((r) => {
+            const active = minRating === r;
+            const label = r === 0 ? "Any rating" : `${r}★+`;
+            return (
+              <TouchableOpacity
+                key={r}
+                onPress={() => setMinRating(r)}
+                style={[
+                  styles.cityPill,
+                  {
+                    backgroundColor: active ? c.warning : c.card,
+                    borderColor: active ? c.warning : c.border,
+                  },
+                ]}
+              >
+                <Feather
+                  name="star"
+                  size={11}
+                  color={active ? c.primaryForeground : c.mutedForeground}
+                />
+                <Text
+                  style={[
+                    styles.cityPillText,
+                    { color: active ? c.primaryForeground : c.foreground },
+                  ]}
+                >
+                  {label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
 
         {coordsApprox && (
           <View style={[styles.locationBanner, { backgroundColor: c.warning + "15", borderColor: c.warning }]}>

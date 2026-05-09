@@ -108,7 +108,7 @@ router.post("/google", async (req, res) => {
 });
 
 router.post("/register", async (req, res) => {
-  const { name, email, password, phone } = req.body || {};
+  const { name, email, password, phone, dateOfBirth, gender } = req.body || {};
   if (!name || !email || !password) {
     return res.status(400).json({ error: "Name, email and password required" });
   }
@@ -132,6 +132,8 @@ router.post("/register", async (req, res) => {
       role: "patient",
       status: "active",
       phone: phone ? String(phone) : null,
+      dateOfBirth: dateOfBirth ? String(dateOfBirth) : null,
+      gender: gender ? String(gender) : null,
       consentForHistory: true,
       consentForResearch: false,
     })
@@ -150,12 +152,17 @@ router.post("/register", async (req, res) => {
 
 router.patch("/profile/:id", async (req, res) => {
   const { id } = req.params;
-  const { name, phone, consentForHistory, consentForResearch } = req.body || {};
+  const { name, phone, dateOfBirth, gender, consentForHistory, consentForResearch } =
+    req.body || {};
   const updated = await db
     .update(usersTable)
     .set({
       ...(name !== undefined ? { name: String(name) } : {}),
       ...(phone !== undefined ? { phone: phone ? String(phone) : null } : {}),
+      ...(dateOfBirth !== undefined
+        ? { dateOfBirth: dateOfBirth ? String(dateOfBirth) : null }
+        : {}),
+      ...(gender !== undefined ? { gender: gender ? String(gender) : null } : {}),
       ...(consentForHistory !== undefined ? { consentForHistory: !!consentForHistory } : {}),
       ...(consentForResearch !== undefined ? { consentForResearch: !!consentForResearch } : {}),
     })

@@ -56,9 +56,19 @@
     "zod-validation-error": "^3.4.0"
   },
   "dependencies": {
+    "@react-native-community/datetimepicker": "^9.1.0",
+    "@react-native-picker/picker": "^2.11.4",
+    "expo-audio": "^55.0.14",
     "expo-auth-session": "^55.0.15",
     "expo-crypto": "^55.0.14",
+    "expo-document-picker": "^55.0.13",
     "expo-notifications": "^55.0.20",
-    "fuse.js": "^7.3.0"
+    "expo-print": "^55.0.14",
+    "expo-sharing": "^55.0.18",
+    "expo-speech": "^55.0.13",
+    "fuse.js": "^7.3.0",
+    "i18next": "^26.0.10",
+    "react-i18next": "^17.0.7",
+    "react-native-qrcode-svg": "^6.3.21"
   }
 }

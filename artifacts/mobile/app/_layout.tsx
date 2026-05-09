@@ -26,6 +26,8 @@ import { registerConfirm } from "@/utils/confirm";
 import { useColors } from "@/hooks/useColors";
 import { useSettings } from "@/context/SettingsContext";
 
+import "@/i18n";
+
 SplashScreen.preventAutoHideAsync();
 
 // --- Global text-size scaling ----------------------------------------------
@@ -104,6 +106,9 @@ function RootLayoutNav() {
     }
     if (user) {
       hasNavigated.current = false;
+      if (user.role === "doctor") {
+        router.replace("/(doctor)/appointments");
+      }
     }
   }, [user, isLoading]);
 
@@ -116,6 +121,9 @@ function RootLayoutNav() {
       <Stack.Screen name="result-detail" options={{ headerShown: false }} />
       <Stack.Screen name="hospitals" options={{ headerShown: false }} />
       <Stack.Screen name="hospital-detail" options={{ headerShown: false }} />
+      <Stack.Screen name="clinic-book" options={{ headerShown: false }} />
+      <Stack.Screen name="appointments" options={{ headerShown: false }} />
+      <Stack.Screen name="(doctor)" options={{ headerShown: false }} />
     </Stack>
   );
 

@@ -10,6 +10,8 @@ export const usersTable = pgTable("users", {
   role: varchar("role", { length: 16 }).notNull().default("patient"),
   status: varchar("status", { length: 16 }).notNull().default("active"),
   phone: text("phone"),
+  dateOfBirth: text("date_of_birth"),
+  gender: varchar("gender", { length: 16 }),
   consentForHistory: boolean("consent_for_history").notNull().default(true),
   consentForResearch: boolean("consent_for_research").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

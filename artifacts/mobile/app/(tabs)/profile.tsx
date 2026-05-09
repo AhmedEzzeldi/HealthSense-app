@@ -12,15 +12,23 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useAuth } from "@/context/AuthContext";
+import { useTranslation } from "react-i18next";
+import { useAuth, type User } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
 import { useToast } from "@/components/Toast";
 import { useColors } from "@/hooks/useColors";
 import { confirm } from "@/utils/confirm";
+import { SUPPORTED_LANGUAGES } from "@/i18n";
 import {
   ensureNotificationPermission,
   getNativePushToken,
 } from "@/services/notificationService";
+
+const GENDERS: Array<{ value: "male" | "female" | "other"; label: string }> = [
+  { value: "male", label: "Male" },
+  { value: "female", label: "Female" },
+  { value: "other", label: "Other" },
+];
 
 const THEME_OPTIONS: Array<{ value: "light" | "dark" | "system"; label: string; icon: keyof typeof Feather.glyphMap }> = [
   { value: "system", label: "System", icon: "smartphone" },
@@ -45,6 +53,7 @@ const COLOR_BLIND_OPTIONS: Array<{ value: "none" | "protanopia" | "deuteranopia"
 export default function ProfileScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const { user, logout, updateProfile } = useAuth();
   const { settings, update } = useSettings();
   const toast = useToast();
@@ -52,6 +61,8 @@ export default function ProfileScreen() {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(user?.name || "");
   const [phone, setPhone] = useState(user?.phone || "");
+  const [dob, setDob] = useState(user?.dateOfBirth || "");
+  const [gender, setGender] = useState<"male" | "female" | "other" | "">(user?.gender || "");
   const [saving, setSaving] = useState(false);
 
   if (!user) {
@@ -69,7 +80,12 @@ export default function ProfileScreen() {
 
   async function saveChanges() {
     setSaving(true);
-    const res = await updateProfile({ name, phone });
+    const res = await updateProfile({
+      name,
+      phone,
+      dateOfBirth: dob || null,
+      gender: (gender || null) as User["gender"],
+    });
     setSaving(false);
     setEditing(false);
     if (res.success) toast.success("Profile updated");
@@ -79,6 +95,8 @@ export default function ProfileScreen() {
   function cancelEdit() {
     setName(user?.name || "");
     setPhone(user?.phone || "");
+    setDob(user?.dateOfBirth || "");
+    setGender(user?.gender || "");
     setEditing(false);
   }
 
@@ -201,12 +219,12 @@ export default function ProfileScreen() {
               { color: user.role === "admin" ? c.secondary : c.primary },
             ]}
           >
-            {user.role === "admin" ? "Administrator" : "Patient"}
+            {user.role === "admin" ? "Administrator" : user.role === "doctor" ? "Doctor" : "Patient"}
           </Text>
         </View>
       </View>
 
-      <Section title="Personal Information">
+      <Section title={t("profile.personalInfo")}>
         <InfoRow label="Email" value={user.email} icon="mail" />
         <InfoRow
           label="Phone"
@@ -217,6 +235,109 @@ export default function ProfileScreen() {
           onEdit={setPhone}
           placeholder="Add phone number"
         />
+        <InfoRow
+          label={t("auth.dateOfBirth")}
+          value={editing ? undefined : user.dateOfBirth || "Not set"}
+          icon="calendar"
+          editable={editing}
+          editValue={dob}
+          onEdit={setDob}
+          placeholder="YYYY-MM-DD"
+        />
+        {editing ? (
+          <View style={{ gap: 6, marginTop: 4 }}>
+            <Text style={[styles.subhead, { color: c.mutedForeground }]}>
+              {t("auth.gender")}
+            </Text>
+            <View style={styles.segGroup}>
+              {GENDERS.map((g) => {
+                const active = gender === g.value;
+                return (
+                  <TouchableOpacity
+                    key={g.value}
+                    style={[
+                      styles.segItem,
+                      {
+                        backgroundColor: active ? c.primary : c.muted,
+                        borderColor: active ? c.primary : c.border,
+                      },
+                    ]}
+                    onPress={() => setGender(g.value)}
+                  >
+                    <Text
+                      style={[
+                        styles.segLabel,
+                        { color: active ? c.primaryForeground : c.foreground },
+                      ]}
+                    >
+                      {g.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        ) : (
+          <InfoRow
+            label={t("auth.gender")}
+            value={user.gender || "Not set"}
+            icon="user"
+          />
+        )}
+      </Section>
+
+      <Section title={t("profile.language")}>
+        <View style={styles.segGroup}>
+          {SUPPORTED_LANGUAGES.map((l) => {
+            const active = settings.language === l.code;
+            return (
+              <TouchableOpacity
+                key={l.code}
+                style={[
+                  styles.segItem,
+                  {
+                    backgroundColor: active ? c.primary : c.muted,
+                    borderColor: active ? c.primary : c.border,
+                  },
+                ]}
+                onPress={() => update({ language: l.code })}
+              >
+                <Text
+                  style={[
+                    styles.segLabel,
+                    { color: active ? c.primaryForeground : c.foreground },
+                  ]}
+                >
+                  {l.labelNative}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </Section>
+
+      <Section title={t("profile.accessibility")}>
+        <ToggleRow
+          icon="volume-2"
+          label={t("profile.screenReader")}
+          sub={t("profile.screenReaderHint")}
+          value={settings.screenReaderEnabled}
+          onChange={(v) => update({ screenReaderEnabled: v })}
+        />
+        <View style={[styles.divider, { backgroundColor: c.border }]} />
+        <TouchableOpacity
+          style={styles.consentRow}
+          onPress={() => update({ hasCompletedTour: false })}
+          accessibilityRole="button"
+        >
+          <Feather name="play-circle" size={16} color={c.mutedForeground} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.consentLabel, { color: c.foreground }]}>
+              {t("profile.aboutTour")}
+            </Text>
+          </View>
+          <Feather name="chevron-right" size={18} color={c.mutedForeground} />
+        </TouchableOpacity>
       </Section>
 
       <Section title="Notifications">

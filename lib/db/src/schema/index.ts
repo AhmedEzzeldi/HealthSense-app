@@ -10,3 +10,8 @@ export * from "./hospitals";
 export * from "./hospitalReviews";
 export * from "./userPreferences";
 export * from "./contentFlags";
+export * from "./clinics";
+export * from "./doctors";
+export * from "./appointments";
+export * from "./fileAttachments";
+export * from "./scanRecommendations";

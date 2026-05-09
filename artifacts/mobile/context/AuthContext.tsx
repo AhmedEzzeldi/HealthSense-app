@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { api } from "@/services/api";
 
-export type UserRole = "patient" | "admin";
+export type UserRole = "patient" | "admin" | "doctor";
 
 export interface User {
   id: string;
@@ -11,6 +11,8 @@ export interface User {
   role: UserRole;
   status?: string;
   phone?: string | null;
+  dateOfBirth?: string | null;
+  gender?: "male" | "female" | "other" | null;
   consentForHistory: boolean;
   consentForResearch: boolean;
 }
@@ -30,6 +32,8 @@ interface RegisterData {
   password: string;
   name: string;
   phone?: string;
+  dateOfBirth?: string | null;
+  gender?: "male" | "female" | "other" | null;
 }
 
 interface ApiUser {
@@ -39,6 +43,9 @@ interface ApiUser {
   role: UserRole;
   status?: string;
   phone?: string | null;
+  dateOfBirth?: string | null;
+  date_of_birth?: string | null;
+  gender?: "male" | "female" | "other" | null;
   consentForHistory?: boolean;
   consentForResearch?: boolean;
   consent_for_history?: boolean;
@@ -53,6 +60,8 @@ function normalize(u: ApiUser): User {
     role: u.role,
     status: u.status,
     phone: u.phone ?? null,
+    dateOfBirth: u.dateOfBirth ?? u.date_of_birth ?? null,
+    gender: u.gender ?? null,
     consentForHistory: u.consentForHistory ?? u.consent_for_history ?? true,
     consentForResearch: u.consentForResearch ?? u.consent_for_research ?? false,
   };
@@ -130,6 +139,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const res = await api.patch<{ user: ApiUser }>(`/auth/profile/${user.id}`, {
         name: data.name,
         phone: data.phone,
+        dateOfBirth: data.dateOfBirth,
+        gender: data.gender,
         consentForHistory: data.consentForHistory,
         consentForResearch: data.consentForResearch,
       });

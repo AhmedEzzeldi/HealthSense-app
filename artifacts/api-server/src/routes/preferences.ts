@@ -11,6 +11,9 @@ const DEFAULTS: Omit<UserPreferences, "userId" | "updatedAt"> = {
   colorBlindMode: "none",
   pushEnabled: true,
   pushToken: null,
+  language: "en",
+  screenReaderEnabled: false,
+  hasCompletedTour: false,
 };
 
 router.get("/:userId", async (req, res) => {
@@ -28,7 +31,10 @@ router.get("/:userId", async (req, res) => {
   res.json({ preferences: rows[0] });
 });
 
-router.put("/:userId", async (req, res) => {
+const upsertPreferences = async (
+  req: import("express").Request<{ userId: string }>,
+  res: import("express").Response,
+) => {
   const { userId } = req.params;
   const body = req.body || {};
   const allowed: Partial<typeof DEFAULTS> = {};
@@ -40,6 +46,11 @@ router.put("/:userId", async (req, res) => {
   if (typeof body.pushEnabled === "boolean") allowed.pushEnabled = body.pushEnabled;
   if (body.pushToken === null || typeof body.pushToken === "string")
     allowed.pushToken = body.pushToken;
+  if (typeof body.language === "string") allowed.language = body.language;
+  if (typeof body.screenReaderEnabled === "boolean")
+    allowed.screenReaderEnabled = body.screenReaderEnabled;
+  if (typeof body.hasCompletedTour === "boolean")
+    allowed.hasCompletedTour = body.hasCompletedTour;
 
   const existing = await db
     .select()
@@ -59,6 +70,9 @@ router.put("/:userId", async (req, res) => {
     .values({ userId, ...DEFAULTS, ...allowed })
     .returning();
   res.json({ preferences: inserted[0] });
-});
+}
+
+router.put("/:userId", upsertPreferences);
+router.patch("/:userId", upsertPreferences);
 
 export default router;

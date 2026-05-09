@@ -6,6 +6,10 @@ import adminRouter from "./admin";
 import hospitalsRouter from "./hospitals";
 import chatRouter from "./chat";
 import preferencesRouter from "./preferences";
+import clinicsRouter from "./clinics";
+import appointmentsRouter from "./appointments";
+import attachmentsRouter from "./attachments";
+import scansRouter from "./scans";
 
 const router: IRouter = Router();
 
@@ -16,5 +20,9 @@ router.use("/admin", adminRouter);
 router.use("/hospitals", hospitalsRouter);
 router.use("/chat", chatRouter);
 router.use("/preferences", preferencesRouter);
+router.use("/clinics", clinicsRouter);
+router.use("/appointments", appointmentsRouter);
+router.use("/attachments", attachmentsRouter);
+router.use("/scans", scansRouter);
 
 export default router;

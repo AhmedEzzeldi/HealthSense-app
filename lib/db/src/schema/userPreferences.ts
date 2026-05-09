@@ -10,6 +10,9 @@ export const userPreferencesTable = pgTable("user_preferences", {
   colorBlindMode: varchar("color_blind_mode", { length: 24 }).notNull().default("none"),
   pushEnabled: boolean("push_enabled").notNull().default(true),
   pushToken: text("push_token"),
+  language: varchar("language", { length: 8 }).notNull().default("en"),
+  screenReaderEnabled: boolean("screen_reader_enabled").notNull().default(false),
+  hasCompletedTour: boolean("has_completed_tour").notNull().default(false),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

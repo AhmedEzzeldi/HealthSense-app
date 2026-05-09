@@ -1,4 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { I18nManager, Platform } from "react-native";
+import i18n, { isRTLLanguage } from "@/i18n";
 import React, {
   createContext,
   useCallback,
@@ -20,6 +22,7 @@ import {
 export type ThemePreference = "light" | "dark" | "system";
 export type FontSize = "small" | "medium" | "large" | "xlarge";
 export type FontFamilyPref = "default" | "rounded" | "mono";
+export type LanguageCode = "en" | "ar";
 
 export interface SettingsState {
   theme: ThemePreference;
@@ -28,6 +31,9 @@ export interface SettingsState {
   colorBlindMode: ColorBlindMode;
   pushEnabled: boolean;
   pushToken: string | null;
+  language: LanguageCode;
+  screenReaderEnabled: boolean;
+  hasCompletedTour: boolean;
 }
 
 const DEFAULTS: SettingsState = {
@@ -37,6 +43,9 @@ const DEFAULTS: SettingsState = {
   colorBlindMode: "none",
   pushEnabled: true,
   pushToken: null,
+  language: "en",
+  screenReaderEnabled: false,
+  hasCompletedTour: false,
 };
 
 const FONT_SIZE_SCALE: Record<FontSize, number> = {
@@ -107,7 +116,9 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       try {
         const cached = await AsyncStorage.getItem(STORAGE_KEY);
         if (cached) {
-          setSettings({ ...DEFAULTS, ...JSON.parse(cached) });
+          const merged = { ...DEFAULTS, ...JSON.parse(cached) };
+          setSettings(merged);
+          await applyLanguage(merged.language);
         }
       } catch {}
       setIsLoaded(true);
@@ -138,6 +149,9 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       try {
         await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       } catch {}
+      if (typeof partial.language === "string") {
+        await applyLanguage(partial.language);
+      }
       if (user) {
         try {
           await api.patch(`/preferences/${encodeURIComponent(user.id)}`, partial);
@@ -190,4 +204,22 @@ export function useSettings() {
 export function useScaledSize(base: number): number {
   const { scale } = useSettings();
   return Math.round(base * scale);
+}
+
+async function applyLanguage(lang: string) {
+  try {
+    if (i18n.language !== lang) await i18n.changeLanguage(lang);
+    const wantRTL = isRTLLanguage(lang);
+    if (Platform.OS === "web") {
+      if (typeof document !== "undefined") {
+        document.documentElement.lang = lang;
+        document.documentElement.dir = wantRTL ? "rtl" : "ltr";
+      }
+    } else if (I18nManager.isRTL !== wantRTL) {
+      I18nManager.allowRTL(wantRTL);
+      I18nManager.forceRTL(wantRTL);
+    }
+  } catch (e) {
+    console.warn("[i18n] applyLanguage failed", (e as Error).message);
+  }
 }

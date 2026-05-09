@@ -42,6 +42,14 @@ interface Hospital {
   reviewCount: number;
 }
 
+interface ClinicLite {
+  id: string;
+  name: string;
+  specialty: string;
+  fee: number;
+  doctorName: string | null;
+}
+
 interface Review {
   id: string;
   userId: string;
@@ -62,6 +70,7 @@ export default function HospitalDetailScreen() {
 
   const [hospital, setHospital] = useState<Hospital | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
+  const [clinics, setClinics] = useState<ClinicLite[]>([]);
   const [loading, setLoading] = useState(true);
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
@@ -76,6 +85,12 @@ export default function HospitalDetailScreen() {
       );
       setHospital(res.hospital);
       setReviews(res.reviews);
+      try {
+        const cRes = await api.get<{ clinics: ClinicLite[] }>(
+          `/clinics/by-hospital/${encodeURIComponent(id)}`,
+        );
+        setClinics(cRes.clinics);
+      } catch {}
     } catch (e) {
       toast.error("Could not load hospital");
     } finally {
@@ -238,6 +253,46 @@ export default function HospitalDetailScreen() {
               </View>
             ))}
           </View>
+        </Section>
+
+        <Section title="Clinics & Doctors">
+          {clinics.length === 0 ? (
+            <Text style={[styles.metaText, { color: c.mutedForeground }]}>
+              No clinics available yet at this hospital.
+            </Text>
+          ) : (
+            clinics.map((cl) => (
+              <View
+                key={cl.id}
+                style={[styles.clinicRow, { borderColor: c.border }]}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.clinicName, { color: c.foreground }]} numberOfLines={1}>
+                    {cl.name}
+                  </Text>
+                  <Text style={[styles.clinicMeta, { color: c.mutedForeground }]} numberOfLines={1}>
+                    {cl.doctorName || "—"} · {cl.specialty} · {cl.fee} EGP
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() =>
+                    router.push({
+                      pathname: "/clinic-book",
+                      params: { clinicId: cl.id },
+                    })
+                  }
+                  style={[styles.bookBtn, { backgroundColor: c.primary }]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Book appointment with ${cl.doctorName || cl.name}`}
+                >
+                  <Feather name="calendar" size={13} color={c.primaryForeground} />
+                  <Text style={[styles.bookText, { color: c.primaryForeground }]}>
+                    Book
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ))
+          )}
         </Section>
 
         <Section title="Hours">
@@ -459,4 +514,22 @@ const styles = StyleSheet.create({
   reviewStars: { flexDirection: "row", gap: 1 },
   reviewBody: { fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 19 },
   reviewDate: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  clinicRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 10,
+    borderTopWidth: 1,
+  },
+  clinicName: { fontSize: 14, fontFamily: "Inter_700Bold" },
+  clinicMeta: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
+  bookBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  bookText: { fontSize: 12, fontFamily: "Inter_700Bold" },
 });

@@ -186,7 +186,7 @@ router.post("/sessions/:id/messages", async (req, res) => {
       sessionId,
       role: "assistant",
       content: reply,
-      meta: { safety: verdict },
+      meta: { safety: verdict } as Record<string, unknown>,
     });
     await db
       .update(chatSessionsTable)

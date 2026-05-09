@@ -14,6 +14,7 @@ import { useHistory } from "@/context/HistoryContext";
 import { ConfidenceBadge } from "@/components/ConfidenceBadge";
 import { UrgencyBanner } from "@/components/UrgencyBanner";
 import { AppButton } from "@/components/AppButton";
+import { ScansList } from "@/components/ScansList";
 import colors from "@/constants/colors";
 import type { PredictionResult } from "@/context/HistoryContext";
 
@@ -24,14 +25,14 @@ export default function ResultsScreen() {
   const { records } = useHistory();
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;
 
-  const { symptoms, results } = useMemo(() => {
+  const { symptoms, results } = useMemo<{ symptoms: string[]; results: PredictionResult[] }>(() => {
     if (recordId) {
       const rec = records.find((r) => r.id === recordId);
       return { symptoms: rec?.symptoms || [], results: rec?.results || [] };
     }
     if (inline) {
       try {
-        const parsed = JSON.parse(inline);
+        const parsed = JSON.parse(inline) as { symptoms?: string[]; results?: PredictionResult[] };
         return { symptoms: parsed.symptoms || [], results: parsed.results || [] };
       } catch {
         return { symptoms: [], results: [] };
@@ -94,6 +95,8 @@ export default function ResultsScreen() {
         {results.map((result, index) => (
           <ResultCard key={index} result={result} rank={index + 1} />
         ))}
+
+        {recordId && <ScansList recordId={recordId} />}
 
         <View style={[styles.howBox, { backgroundColor: c.card, borderColor: c.border }]}>
           <TouchableOpacity style={styles.howHeader}>
@@ -166,11 +169,11 @@ function ResultCard({ result, rank }: { result: PredictionResult; rank: number }
           <View style={[styles.divider, { backgroundColor: c.border }]} />
           <Text style={[styles.resultDesc, { color: c.mutedForeground }]}>{result.description}</Text>
 
-          {result.keySymptoms.length > 0 && (
+          {(result.keySymptoms?.length ?? 0) > 0 && (
             <View>
               <Text style={[styles.keyLabel, { color: c.foreground }]}>Matching Symptoms:</Text>
               <View style={styles.keyChips}>
-                {result.keySymptoms.map((s, i) => (
+                {(result.keySymptoms || []).map((s: string, i: number) => (
                   <View key={i} style={[styles.keyChip, { backgroundColor: c.primary + "15" }]}>
                     <Text style={[styles.keyChipText, { color: c.primary }]}>{s}</Text>
                   </View>

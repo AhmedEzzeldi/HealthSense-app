@@ -267,6 +267,63 @@ export const HOSPITAL_SEED = [
     reservationFee: 320,
     description: "Modern outpatient and family-medicine center inside Cairo Festival City Mall.",
   },
+  {
+    id: "hosp_abbasia_mh",
+    name: "Abbasia Mental Health Hospital",
+    address: "Abbasia, Cairo",
+    city: "Cairo",
+    governorate: "Cairo",
+    lat: 30.0750,
+    lng: 31.2810,
+    phone: "+20 2 2683 5000",
+    specialties: ["Psychiatry", "Psychology", "Addiction Medicine", "Neuropsychiatry"],
+    schedule: emergencySchedule,
+    reservationFee: 40,
+    description: "Egypt's largest public psychiatric hospital, specialising in mental-health care and addiction recovery.",
+  },
+  {
+    id: "hosp_behman",
+    name: "Behman Hospital",
+    address: "30 El Marsad St, Helwan, Cairo",
+    city: "Cairo",
+    governorate: "Cairo",
+    lat: 29.8542,
+    lng: 31.3326,
+    phone: "+20 2 2555 7551",
+    website: "https://behman.com",
+    specialties: ["Psychiatry", "Psychology", "Addiction Medicine"],
+    schedule: emergencySchedule,
+    reservationFee: 400,
+    description: "Leading private mental-health hospital offering inpatient and outpatient psychiatric care.",
+  },
+  {
+    id: "hosp_maadi_psych",
+    name: "Maadi Psychiatric Center",
+    address: "Road 9, Maadi, Cairo",
+    city: "Cairo",
+    governorate: "Cairo",
+    lat: 29.9595,
+    lng: 31.2589,
+    phone: "+20 2 2378 4242",
+    specialties: ["Psychiatry", "Psychology", "Cognitive Behavioral Therapy"],
+    schedule: officeSchedule,
+    reservationFee: 300,
+    description: "Outpatient mental-health clinic in Maadi focused on therapy and counselling.",
+  },
+  {
+    id: "hosp_alex_psych",
+    name: "Alexandria Psychiatric Hospital (Maamoura)",
+    address: "Maamoura, Alexandria",
+    city: "Alexandria",
+    governorate: "Alexandria",
+    lat: 31.2864,
+    lng: 30.0258,
+    phone: "+20 3 547 1100",
+    specialties: ["Psychiatry", "Psychology", "Addiction Medicine"],
+    schedule: emergencySchedule,
+    reservationFee: 50,
+    description: "Public mental-health hospital serving Alexandria and the Delta region.",
+  },
 ];
 
 export async function seedHospitalsIfEmpty(): Promise<void> {
@@ -275,14 +332,10 @@ export async function seedHospitalsIfEmpty(): Promise<void> {
       .select({ c: sql<number>`count(*)::int` })
       .from(hospitalsTable);
     const count = countRows[0]?.c ?? 0;
-    if (count >= HOSPITAL_SEED.length) {
-      logger.info({ count }, "[seed] hospitals already present");
-      return;
-    }
     for (const h of HOSPITAL_SEED) {
       await db.insert(hospitalsTable).values(h).onConflictDoNothing();
     }
-    logger.info({ inserted: HOSPITAL_SEED.length }, "[seed] hospitals seeded");
+    logger.info({ existing: count, total: HOSPITAL_SEED.length }, "[seed] hospitals upserted");
   } catch (e) {
     logger.error({ err: e }, "[seed] hospital seed failed");
   }
