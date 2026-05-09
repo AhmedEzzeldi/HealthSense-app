@@ -1,0 +1,13 @@
+2- Add Psychological hospitals and only map to them if the patient mentioned that he suffers from something that is Psychological
+3- Add tooltips for the first time users after signing in so it is easy for them to use the app (Don't use it too much that it becomes annoying for the user , build it in a modern , user-friendly way)
+4- Add screen reader feature to the app and make it in all pages , check that it works pretty well with both languages (Arabic and English) , depends on what language the patient is setting the app to and make sure you place in a place that is easy for the patient to reach 
+5- Add file attachment feature so the patient can upload files of past records, tests or even scans he already had so the chatbot can analyze them and help with the diagnosis process better or keeping up however the situation is
+6- Add voice recording feature in the chat so the patient can send a record to the chatbot that can be then interpreted
+8- Edit the price filter in the hospitals page so it is not just free filter or nothing at all and add a filtering by stars and reviews feature so the patient can easily determine the best hospital with the best reputation
+9- Make the city filter in the hospitals page a drop down menu that has the cities of the hospitals shown as options (for better user experience and better UI layout)
+10- Add a clinic module inside each hospital there should be a clinic for each specialization in offers so the patient can browse them and reserve an appointment in a the clinic that he chooses, each clinic should have a doctor and a specific timetable schedule that should be adhered to strictly so make sure the timetable periods are shown for the patient before reserving so the patient could have enough data to make a decision (better user exp)
+11- Add a doctor module that can review the reservations of the clinic he is registered to (the doctor name in the clinic's section should be the same doctor who have the access to the appointments reserved by patients
+12- The doctor should be able to see and check the history of the patients previous diagnosis and can even download it as a pdf for his own reference (data integrity) the report should also have all the patients' data (name , gender , age )
+13- Add a new role which is the doctor's role (different privileges as mentioned above + all the actions that are logically meant for him like all the settings preferences, etc.)
+each doctor should have a unique account specific to him (cause as I mentioned one doctor for one clinic in one specific hospital)
+15- Add QR generation option for the patient after appointment 
