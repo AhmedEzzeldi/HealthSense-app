@@ -74,6 +74,16 @@ export default function ReportScreen() {
   const [notifications, setNotifications] = useState<Report[]>([]);
   const [reportsLoading, setReportsLoading] = useState(true);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  // Three-tab layout: a new report, the user's past reports (with admin
+  // replies inline), and admin-originated notices (warnings/bans). We
+  // default to "mine" because the most common entry path is "what
+  // happened to my old reports?" — but if the user has unread admin
+  // notices, those win.
+  type ReportTab = "new" | "mine" | "admin";
+  const [activeTab, setActiveTab] = useState<ReportTab>("mine");
+  useEffect(() => {
+    if (notifications.length > 0) setActiveTab("admin");
+  }, [notifications.length]);
 
   const loadReports = useCallback(async () => {
     if (!user) return;
@@ -257,6 +267,85 @@ export default function ReportScreen() {
         </TouchableOpacity>
         <Text style={[styles.title, { color: c.foreground }]}>{t("report.title")}</Text>
       </View>
+      {/* Tab bar — three categories so the page never feels like one
+          long undifferentiated dump. */}
+      <View
+        style={{
+          flexDirection: "row",
+          paddingHorizontal: 16,
+          paddingTop: 12,
+          gap: 8,
+          backgroundColor: c.background,
+        }}
+      >
+        {(
+          [
+            { key: "mine", icon: "file-text" as const, label: t("report.tab.mine") },
+            { key: "admin", icon: "bell" as const, label: t("report.tab.admin") },
+            { key: "new", icon: "edit-3" as const, label: t("report.tab.new") },
+          ] satisfies { key: ReportTab; icon: keyof typeof Feather.glyphMap; label: string }[]
+        ).map((tab) => {
+          const active = activeTab === tab.key;
+          const showBadge = tab.key === "admin" && notifications.length > 0;
+          return (
+            <TouchableOpacity
+              key={tab.key}
+              onPress={() => setActiveTab(tab.key)}
+              style={{
+                flex: 1,
+                paddingVertical: 10,
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: active ? c.primary : c.border,
+                backgroundColor: active ? c.primary : c.card,
+                flexDirection: "row",
+                justifyContent: "center",
+                alignItems: "center",
+                gap: 6,
+              }}
+            >
+              <Feather
+                name={tab.icon}
+                size={14}
+                color={active ? c.primaryForeground : c.foreground}
+              />
+              <Text
+                style={{
+                  color: active ? c.primaryForeground : c.foreground,
+                  fontSize: 12,
+                  fontFamily: "Inter_600SemiBold",
+                }}
+                numberOfLines={1}
+              >
+                {tab.label}
+              </Text>
+              {showBadge && (
+                <View
+                  style={{
+                    minWidth: 16,
+                    height: 16,
+                    borderRadius: 8,
+                    paddingHorizontal: 4,
+                    backgroundColor: active ? c.primaryForeground : c.destructive,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: active ? c.primary : "#fff",
+                      fontSize: 10,
+                      fontFamily: "Inter_700Bold",
+                    }}
+                  >
+                    {notifications.length}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          );
+        })}
+      </View>
       <ScrollView
         contentContainerStyle={{
           padding: 16,
@@ -264,6 +353,7 @@ export default function ReportScreen() {
           paddingBottom: insets.bottom + 90,
         }}
       >
+        {activeTab === "new" && (
         <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
           <View style={styles.rowGap}>
             <Feather name="alert-triangle" size={18} color={c.warning} />
@@ -396,13 +486,39 @@ export default function ReportScreen() {
             )}
           </TouchableOpacity>
         </View>
+        )}
 
-        {notifications.length > 0 && (
+        {activeTab === "admin" && (
           <>
-            <Text style={[styles.sectionTitle, { color: c.foreground, marginTop: 6 }]}>
-              {t("report.fromAdmin")}
-            </Text>
-            {notifications.map((n) => {
+            {notifications.length === 0 ? (
+              <View
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: c.card,
+                    borderColor: c.border,
+                    alignItems: "center",
+                    paddingVertical: 28,
+                  },
+                ]}
+              >
+                <Feather name="bell-off" size={28} color={c.mutedForeground} />
+                <Text
+                  style={{
+                    color: c.mutedForeground,
+                    marginTop: 8,
+                    textAlign: "center",
+                  }}
+                >
+                  {t("report.noAdminNotices")}
+                </Text>
+              </View>
+            ) : (
+              <>
+                <Text style={[styles.sectionTitle, { color: c.foreground }]}>
+                  {t("report.fromAdmin")}
+                </Text>
+                {notifications.map((n) => {
               const isBan = n.status === "banned";
               const isWarn = n.status === "warned";
               const isResolved = n.status === "resolved";
@@ -526,20 +642,57 @@ export default function ReportScreen() {
                 </View>
               );
             })}
+              </>
+            )}
           </>
         )}
 
-        <Text style={[styles.sectionTitle, { color: c.foreground, marginTop: 6 }]}>
-          {t("report.myReports")}
-        </Text>
-        {reportsLoading ? (
-          <ActivityIndicator color={c.primary} />
-        ) : reports.length === 0 ? (
-          <Text style={{ color: c.mutedForeground, textAlign: "center", padding: 12 }}>
-            {t("report.noneYet")}
-          </Text>
-        ) : (
-          reports.map((r) => (
+        {activeTab === "mine" && (
+          <>
+            <Text style={[styles.sectionTitle, { color: c.foreground }]}>
+              {t("report.myReports")}
+            </Text>
+            {reportsLoading ? (
+              <ActivityIndicator color={c.primary} />
+            ) : reports.length === 0 ? (
+              <View
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: c.card,
+                    borderColor: c.border,
+                    alignItems: "center",
+                    paddingVertical: 28,
+                  },
+                ]}
+              >
+                <Feather name="inbox" size={28} color={c.mutedForeground} />
+                <Text
+                  style={{
+                    color: c.mutedForeground,
+                    marginTop: 8,
+                    textAlign: "center",
+                  }}
+                >
+                  {t("report.noneYet")}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => setActiveTab("new")}
+                  style={{
+                    marginTop: 12,
+                    paddingHorizontal: 14,
+                    paddingVertical: 8,
+                    borderRadius: 8,
+                    backgroundColor: c.primary,
+                  }}
+                >
+                  <Text style={{ color: c.primaryForeground, fontWeight: "700" }}>
+                    {t("report.tab.new")}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              reports.map((r) => (
             <View
               key={r.id}
               style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}
@@ -624,7 +777,9 @@ export default function ReportScreen() {
                 </TouchableOpacity>
               </View>
             </View>
-          ))
+              ))
+            )}
+          </>
         )}
       </ScrollView>
     </View>

@@ -842,92 +842,169 @@ function UsersTab({
   const confirm = useConfirm();
   const toast = useToast();
   const { user: currentUser } = useAuth();
-  // Reason-prompt modal state for warn/ban actions originated from the
-  // Users tab (no source flag exists, so we collect the rationale here
-  // and persist it on a synthetic admin_action content flag).
-  const [moderating, setModerating] = useState<{
-    user: AdminUser;
-    action: "warn" | "ban";
-  } | null>(null);
+  // Per-row "Manage" panel state: which user's action panel is open,
+  // which action is currently picked in that panel's dropdown, the
+  // reason text, whether the dropdown menu itself is showing, and
+  // whether a submit is in flight. Single-row-at-a-time keeps the UI
+  // calm and avoids tracking parallel drafts across many cards.
+  type ModAction = "warn" | "ban" | "unban" | "delete";
+  const [openUserId, setOpenUserId] = useState<string | null>(null);
+  const [pickedAction, setPickedAction] = useState<ModAction | null>(null);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [submittingMod, setSubmittingMod] = useState(false);
 
-  async function submitModeration() {
-    if (!moderating) return;
+  function actionLabel(a: ModAction): string {
+    switch (a) {
+      case "warn":
+        return t("admin.warnUser");
+      case "ban":
+        return t("admin.banUser");
+      case "unban":
+        return t("admin.unbanUser");
+      case "delete":
+        return t("common.delete");
+    }
+  }
+  function actionColor(a: ModAction | null): string {
+    switch (a) {
+      case "warn":
+        return c.warning;
+      case "ban":
+      case "delete":
+        return c.destructive;
+      case "unban":
+        return c.success;
+      default:
+        return c.primary;
+    }
+  }
+  function actionIcon(a: ModAction): keyof typeof Feather.glyphMap {
+    switch (a) {
+      case "warn":
+        return "alert-triangle";
+      case "ban":
+        return "slash";
+      case "unban":
+        return "check-circle";
+      case "delete":
+        return "trash-2";
+    }
+  }
+  function availableActions(u: AdminUser): ModAction[] {
+    return u.status === "active" ? ["warn", "ban", "delete"] : ["unban", "delete"];
+  }
+  function openPanel(u: AdminUser) {
+    setOpenUserId(u.id);
+    setPickedAction(null);
+    setReason("");
+    setDropdownOpen(false);
+  }
+  function closePanel() {
+    setOpenUserId(null);
+    setPickedAction(null);
+    setReason("");
+    setDropdownOpen(false);
+  }
+
+  async function confirmAction(u: AdminUser) {
+    if (!pickedAction) {
+      toast.show(t("admin.pickActionFirst"), "warning");
+      return;
+    }
+    const action = pickedAction;
+    if (action === "delete") {
+      if (u.id === currentUser?.id) {
+        toast.show(t("admin.cantDeleteSelf"), "warning");
+        return;
+      }
+      if (u.role === "admin") {
+        toast.show(t("admin.cantDeleteAdmin"), "warning");
+        return;
+      }
+      const ok = await confirm({
+        title: t("admin.deleteUserTitle"),
+        message: t("admin.deleteUserMsg", { name: u.name, email: u.email }),
+        confirmText: t("common.delete"),
+        destructive: true,
+      });
+      if (!ok) return;
+      setSubmittingMod(true);
+      try {
+        await api.delete(`/admin/users/${u.id}`, {
+          actorId: currentUser?.id,
+          actorName: currentUser?.name,
+        });
+        toast.show(t("admin.userDeleted"), "success");
+        closePanel();
+        await onChanged();
+      } catch (e) {
+        toast.show((e as Error).message, "error");
+      } finally {
+        setSubmittingMod(false);
+      }
+      return;
+    }
+    if (action === "unban") {
+      const ok = await confirm({
+        title: t("admin.unbanTitle"),
+        message: t("admin.unbanMsg", { name: u.name }),
+        confirmText: t("admin.unbanUser"),
+      });
+      if (!ok) return;
+      setSubmittingMod(true);
+      try {
+        await api.post(`/admin/users/${u.id}/moderate`, {
+          action: "unban",
+          actorId: currentUser?.id,
+          actorName: currentUser?.name,
+        });
+        toast.show(t("admin.userReactivated"), "success");
+        closePanel();
+        await onChanged();
+      } catch (e) {
+        toast.show((e as Error).message, "error");
+      } finally {
+        setSubmittingMod(false);
+      }
+      return;
+    }
+    // warn or ban — require reason
     const trimmed = reason.trim();
     if (trimmed.length < 5) {
       toast.show(t("admin.moderateReasonRequired"), "warning");
       return;
     }
+    const proceed = await confirm({
+      title:
+        action === "ban"
+          ? t("admin.banUserTitle", { name: u.name })
+          : t("admin.warnUserTitle", { name: u.name }),
+      message: t("admin.confirmActionMsg"),
+      confirmText: actionLabel(action),
+      destructive: action === "ban",
+    });
+    if (!proceed) return;
     setSubmittingMod(true);
     try {
-      await api.post(`/admin/users/${moderating.user.id}/moderate`, {
-        action: moderating.action,
+      await api.post(`/admin/users/${u.id}/moderate`, {
+        action,
         reason: trimmed,
         actorId: currentUser?.id,
         actorName: currentUser?.name,
       });
       toast.show(
-        moderating.action === "warn"
-          ? t("admin.userWarned", { name: moderating.user.name })
-          : t("admin.userBanned", { name: moderating.user.name }),
+        action === "warn"
+          ? t("admin.userWarned", { name: u.name })
+          : t("admin.userBanned", { name: u.name }),
         "success",
       );
-      setModerating(null);
-      setReason("");
+      closePanel();
       await onChanged();
     } catch (e) {
       toast.show((e as Error).message, "error");
     } finally {
       setSubmittingMod(false);
-    }
-  }
-
-  async function unbanUser(u: AdminUser) {
-    const ok = await confirm({
-      title: t("admin.unbanTitle"),
-      message: t("admin.unbanMsg", { name: u.name }),
-      confirmText: t("admin.unbanUser"),
-    });
-    if (!ok) return;
-    try {
-      await api.post(`/admin/users/${u.id}/moderate`, {
-        action: "unban",
-        actorId: currentUser?.id,
-        actorName: currentUser?.name,
-      });
-      toast.show(t("admin.userReactivated"), "success");
-      await onChanged();
-    } catch (e) {
-      toast.show((e as Error).message, "error");
-    }
-  }
-
-  async function deleteUser(u: AdminUser) {
-    if (u.id === currentUser?.id) {
-      toast.show(t("admin.cantDeleteSelf"), "warning");
-      return;
-    }
-    if (u.role === "admin") {
-      toast.show(t("admin.cantDeleteAdmin"), "warning");
-      return;
-    }
-    const ok = await confirm({
-      title: t("admin.deleteUserTitle"),
-      message: t("admin.deleteUserMsg", { name: u.name, email: u.email }),
-      confirmText: t("common.delete"),
-      destructive: true,
-    });
-    if (!ok) return;
-    try {
-      await api.delete(`/admin/users/${u.id}`, {
-        actorId: currentUser?.id,
-        actorName: currentUser?.name,
-      });
-      toast.show(t("admin.userDeleted"), "success");
-      await onChanged();
-    } catch (e) {
-      toast.show((e as Error).message, "error");
     }
   }
 
@@ -1012,200 +1089,252 @@ function UsersTab({
               </Text>
             </View>
             {u.role !== "admin" && u.id !== currentUser?.id && (
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, justifyContent: "flex-end" }}>
-                {u.status === "active" ? (
-                  <>
-                    <TouchableOpacity
-                      onPress={() => {
-                        setReason("");
-                        setModerating({ user: u, action: "warn" });
-                      }}
-                      hitSlop={6}
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 4,
-                        paddingHorizontal: 8,
-                        paddingVertical: 4,
-                        borderRadius: 8,
-                        borderWidth: 1,
-                        borderColor: c.warning,
-                        backgroundColor: c.warning + "15",
-                      }}
-                    >
-                      <Feather name="alert-triangle" size={11} color={c.warning} />
-                      <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: c.warning }}>
-                        {t("admin.warnUser")}
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => {
-                        setReason("");
-                        setModerating({ user: u, action: "ban" });
-                      }}
-                      hitSlop={6}
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 4,
-                        paddingHorizontal: 8,
-                        paddingVertical: 4,
-                        borderRadius: 8,
-                        borderWidth: 1,
-                        borderColor: c.destructive,
-                        backgroundColor: c.destructive + "10",
-                      }}
-                    >
-                      <Feather name="slash" size={11} color={c.destructive} />
-                      <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: c.destructive }}>
-                        {t("admin.banUser")}
-                      </Text>
-                    </TouchableOpacity>
-                  </>
-                ) : (
-                  <TouchableOpacity
-                    onPress={() => unbanUser(u)}
-                    hitSlop={6}
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 4,
-                      paddingHorizontal: 8,
-                      paddingVertical: 4,
-                      borderRadius: 8,
-                      borderWidth: 1,
-                      borderColor: c.success,
-                      backgroundColor: c.success + "15",
-                    }}
-                  >
-                    <Feather name="check-circle" size={11} color={c.success} />
-                    <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: c.success }}>
-                      {t("admin.unbanUser")}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-                <TouchableOpacity
-                  onPress={() => deleteUser(u)}
-                  hitSlop={6}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 4,
-                    paddingHorizontal: 8,
-                    paddingVertical: 4,
-                    borderRadius: 8,
-                    borderWidth: 1,
-                    borderColor: c.destructive,
-                    backgroundColor: c.destructive + "10",
-                  }}
-                >
-                  <Feather name="trash-2" size={11} color={c.destructive} />
-                  <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: c.destructive }}>
-                    {t("common.delete")}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            )}
-          </View>
-        </View>
-      ))}
-
-      <Modal
-        visible={!!moderating}
-        transparent
-        animationType="fade"
-        onRequestClose={() => !submittingMod && setModerating(null)}
-      >
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: "rgba(0,0,0,0.55)",
-            justifyContent: "center",
-            padding: 24,
-          }}
-        >
-          <View
-            style={{
-              backgroundColor: c.card,
-              borderRadius: 14,
-              padding: 18,
-              gap: 12,
-              borderWidth: 1,
-              borderColor: c.border,
-            }}
-          >
-            <Text style={{ color: c.foreground, fontSize: 16, fontFamily: "Inter_700Bold" }}>
-              {moderating?.action === "ban"
-                ? t("admin.banUserTitle", { name: moderating?.user.name })
-                : t("admin.warnUserTitle", { name: moderating?.user.name })}
-            </Text>
-            <Text style={{ color: c.mutedForeground, fontSize: 13 }}>
-              {t("admin.moderateReasonHint")}
-            </Text>
-            <TextInput
-              value={reason}
-              onChangeText={setReason}
-              placeholder={t("admin.moderateReasonPlaceholder")}
-              placeholderTextColor={c.mutedForeground}
-              multiline
-              numberOfLines={4}
-              style={{
-                borderWidth: 1,
-                borderColor: c.border,
-                backgroundColor: c.background,
-                color: c.foreground,
-                borderRadius: 8,
-                padding: 10,
-                fontSize: 14,
-                minHeight: 90,
-                textAlignVertical: "top",
-              }}
-            />
-            <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
               <TouchableOpacity
-                disabled={submittingMod}
-                onPress={() => {
-                  setModerating(null);
-                  setReason("");
-                }}
+                onPress={() =>
+                  openUserId === u.id ? closePanel() : openPanel(u)
+                }
+                hitSlop={6}
                 style={{
-                  paddingHorizontal: 14,
-                  paddingVertical: 10,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
                   borderRadius: 8,
                   borderWidth: 1,
                   borderColor: c.border,
+                  backgroundColor: c.muted,
                 }}
               >
-                <Text style={{ color: c.foreground, fontFamily: "Inter_600SemiBold" }}>
-                  {t("common.cancel")}
+                <Feather
+                  name={openUserId === u.id ? "chevron-up" : "settings"}
+                  size={12}
+                  color={c.foreground}
+                />
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontFamily: "Inter_600SemiBold",
+                    color: c.foreground,
+                  }}
+                >
+                  {t("admin.manage")}
                 </Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                disabled={submittingMod}
-                onPress={submitModeration}
+            )}
+          </View>
+          {openUserId === u.id && (
+            <View
+              style={{
+                width: "100%",
+                marginTop: 12,
+                paddingTop: 12,
+                borderTopWidth: 1,
+                borderTopColor: c.border,
+                gap: 10,
+              }}
+            >
+              <Text
                 style={{
-                  paddingHorizontal: 14,
-                  paddingVertical: 10,
-                  borderRadius: 8,
-                  backgroundColor:
-                    moderating?.action === "ban" ? c.destructive : c.warning,
-                  opacity: submittingMod ? 0.6 : 1,
+                  fontSize: 12,
+                  fontFamily: "Inter_500Medium",
+                  color: c.mutedForeground,
                 }}
               >
-                {submittingMod ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <Text style={{ color: "#fff", fontFamily: "Inter_700Bold" }}>
-                    {moderating?.action === "ban"
-                      ? t("admin.banUser")
-                      : t("admin.warnUser")}
+                {t("admin.chooseAction")}
+              </Text>
+              {/* Dropdown trigger */}
+              <TouchableOpacity
+                onPress={() => setDropdownOpen((o) => !o)}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  borderRadius: 10,
+                  borderWidth: 1,
+                  borderColor: pickedAction
+                    ? actionColor(pickedAction)
+                    : c.border,
+                  backgroundColor: c.background,
+                }}
+              >
+                <View
+                  style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+                >
+                  {pickedAction && (
+                    <Feather
+                      name={actionIcon(pickedAction)}
+                      size={14}
+                      color={actionColor(pickedAction)}
+                    />
+                  )}
+                  <Text
+                    style={{
+                      color: pickedAction
+                        ? actionColor(pickedAction)
+                        : c.mutedForeground,
+                      fontFamily: "Inter_600SemiBold",
+                      fontSize: 13,
+                    }}
+                  >
+                    {pickedAction
+                      ? actionLabel(pickedAction)
+                      : t("admin.chooseActionPlaceholder")}
                   </Text>
-                )}
+                </View>
+                <Feather
+                  name={dropdownOpen ? "chevron-up" : "chevron-down"}
+                  size={16}
+                  color={c.mutedForeground}
+                />
               </TouchableOpacity>
+              {/* Dropdown menu */}
+              {dropdownOpen && (
+                <View
+                  style={{
+                    borderRadius: 10,
+                    borderWidth: 1,
+                    borderColor: c.border,
+                    backgroundColor: c.card,
+                    overflow: "hidden",
+                  }}
+                >
+                  {availableActions(u).map((a, idx, arr) => (
+                    <TouchableOpacity
+                      key={a}
+                      onPress={() => {
+                        setPickedAction(a);
+                        setDropdownOpen(false);
+                        if (a === "unban" || a === "delete") setReason("");
+                      }}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 8,
+                        paddingHorizontal: 12,
+                        paddingVertical: 10,
+                        borderBottomWidth:
+                          idx === arr.length - 1 ? 0 : StyleSheet.hairlineWidth,
+                        borderBottomColor: c.border,
+                        backgroundColor:
+                          pickedAction === a
+                            ? actionColor(a) + "10"
+                            : "transparent",
+                      }}
+                    >
+                      <Feather
+                        name={actionIcon(a)}
+                        size={14}
+                        color={actionColor(a)}
+                      />
+                      <Text
+                        style={{
+                          color: actionColor(a),
+                          fontFamily: "Inter_600SemiBold",
+                          fontSize: 13,
+                        }}
+                      >
+                        {actionLabel(a)}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+              {/* Reason input — only for warn / ban */}
+              {(pickedAction === "warn" || pickedAction === "ban") && (
+                <>
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      color: c.mutedForeground,
+                    }}
+                  >
+                    {t("admin.moderateReasonHint")}
+                  </Text>
+                  <TextInput
+                    value={reason}
+                    onChangeText={setReason}
+                    placeholder={t("admin.moderateReasonPlaceholder")}
+                    placeholderTextColor={c.mutedForeground}
+                    multiline
+                    numberOfLines={3}
+                    style={{
+                      borderWidth: 1,
+                      borderColor: c.border,
+                      backgroundColor: c.background,
+                      color: c.foreground,
+                      borderRadius: 8,
+                      padding: 10,
+                      fontSize: 13,
+                      minHeight: 70,
+                      textAlignVertical: "top",
+                    }}
+                  />
+                </>
+              )}
+              {/* Action buttons */}
+              <View
+                style={{
+                  flexDirection: "row",
+                  justifyContent: "flex-end",
+                  gap: 8,
+                }}
+              >
+                <TouchableOpacity
+                  disabled={submittingMod}
+                  onPress={closePanel}
+                  style={{
+                    paddingHorizontal: 14,
+                    paddingVertical: 9,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    borderColor: c.border,
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: c.foreground,
+                      fontFamily: "Inter_600SemiBold",
+                      fontSize: 13,
+                    }}
+                  >
+                    {t("common.cancel")}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  disabled={submittingMod || !pickedAction}
+                  onPress={() => confirmAction(u)}
+                  style={{
+                    paddingHorizontal: 14,
+                    paddingVertical: 9,
+                    borderRadius: 8,
+                    backgroundColor: pickedAction
+                      ? actionColor(pickedAction)
+                      : c.mutedForeground,
+                    opacity: submittingMod || !pickedAction ? 0.6 : 1,
+                  }}
+                >
+                  {submittingMod ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <Text
+                      style={{
+                        color: "#fff",
+                        fontFamily: "Inter_700Bold",
+                        fontSize: 13,
+                      }}
+                    >
+                      {t("admin.confirm")}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
             </View>
-          </View>
+          )}
         </View>
-      </Modal>
+      ))}
     </View>
   );
 }
@@ -2026,6 +2155,7 @@ const styles = StyleSheet.create({
   userCard: {
     flexDirection: "row",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: 12,
     borderRadius: 14,
     borderWidth: 1,
