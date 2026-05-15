@@ -433,7 +433,16 @@ function FlagsTab({
 
       {visible.map((f) => {
         const isBanned = f.status === "banned";
-        const isOpen = (f.status === "open" || !f.resolved) && !isBanned;
+        // Keep the moderation actions (warn / ban / resolve / dismiss)
+        // available for any flag that hasn't reached a terminal state.
+        // Previously this only matched "open", which meant once an admin
+        // issued a warning the row collapsed and there was no way to
+        // escalate to a ban from the same flag — admins had to find
+        // another flag against the user. Now warned flags still show
+        // the full action set so escalation is one tap away.
+        const isActionable =
+          !isBanned && f.status !== "resolved" && f.status !== "dismissed";
+        const isOpen = isActionable;
         const isReport = f.kind === "patient_report" || f.kind === "doctor_report";
         const isNsfw = f.kind === "nsfw_threshold";
         const showAll = expanded[f.id];
