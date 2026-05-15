@@ -123,6 +123,12 @@ export function ScreenReaderFab() {
     return null;
   }
 
+  // Hide on chat screens (sessions list + the symptom-chatbot conversation).
+  // The user reads the messages themselves and the FAB just gets in the way.
+  if (pathname === "/chats" || pathname?.startsWith("/symptom-wizard")) {
+    return null;
+  }
+
   // Get out of the way while the user is typing (chat composer, search
   // boxes, profile fields, etc.).
   if (keyboardVisible) {
