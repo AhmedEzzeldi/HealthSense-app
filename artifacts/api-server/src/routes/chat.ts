@@ -1,16 +1,19 @@
 import { Router, type IRouter } from "express";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import {
   db,
   chatSessionsTable,
   chatMessagesTable,
   contentFlagsTable,
+  flagRepliesTable,
+  nsfwViolationsTable,
   auditLogsTable,
   historyRecordsTable,
   usersTable,
   type ChatMessage,
   type HistoryRecord,
 } from "@workspace/db";
+import { sql } from "drizzle-orm";
 import { anthropic } from "@workspace/integrations-anthropic-ai";
 import { randomId } from "../lib/id";
 import { logger } from "../lib/logger";
@@ -302,11 +305,24 @@ router.post("/sessions/:id/messages", async (req, res) => {
       id: flagId,
       userId: String(userId),
       userName: String(userName || "Patient"),
+      reporterId: String(userId),
+      reporterName: String(userName || "Patient"),
+      reporterRole: "patient",
       sessionId,
       reason: verdict,
+      kind: "safety",
       content: trimmed,
+      status: "open",
       resolved: false,
     });
+    if (verdict === "nsfw") {
+      await recordNsfwViolation({
+        userId: String(userId),
+        userName: String(userName || "Patient"),
+        source: "message",
+        content: trimmed,
+      });
+    }
     await db.insert(auditLogsTable).values({
       id: randomId("aud"),
       userId: String(userId),
@@ -503,15 +519,141 @@ You MUST NOT pattern-match symptoms from the document findings (e.g. an X-ray of
   });
 });
 
-router.get("/flags", async (_req, res) => {
-  const flags = await db
+/**
+ * Records a single NSFW violation and, when the user has accumulated >= 50
+ * violations, ensures there is exactly one OPEN aggregated NSFW flag for the
+ * admin to review. Each individual violation is stored in
+ * nsfw_violations with its source (message / attachment_file / attachment_voice)
+ * and a timestamp; the aggregated flag links them via the user_id.
+ */
+const NSFW_THRESHOLD = 50;
+async function recordNsfwViolation(params: {
+  userId: string;
+  userName: string;
+  source: "message" | "attachment_file" | "attachment_voice";
+  content: string;
+}) {
+  await db.insert(nsfwViolationsTable).values({
+    id: randomId("nsv"),
+    userId: params.userId,
+    source: params.source,
+    content: params.content.slice(0, 500),
+  });
+  // Serialize the threshold-check + flag-create per user using a Postgres
+  // transaction-scoped advisory lock keyed off a hash of the userId. This
+  // prevents two concurrent NSFW events from racing and creating two
+  // duplicate aggregate flags for the same user.
+  await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${"nsfw:" + params.userId}))`,
+    );
+    const countRows = await tx
+      .select({ c: sql<number>`count(*)::int` })
+      .from(nsfwViolationsTable)
+      .where(eq(nsfwViolationsTable.userId, params.userId));
+    const total = Number(countRows[0]?.c ?? 0);
+    if (total < NSFW_THRESHOLD) return;
+    // Track the *active* aggregate by `resolved=false` so warned flags
+    // continue to accumulate instead of spawning a new aggregate after
+    // each admin warning. Only resolve/ban/dismiss starts a fresh cycle.
+    const existing = await tx
+      .select()
+      .from(contentFlagsTable)
+      .where(
+        and(
+          eq(contentFlagsTable.kind, "nsfw_threshold"),
+          eq(contentFlagsTable.userId, params.userId),
+          eq(contentFlagsTable.resolved, false),
+        ),
+      )
+      .limit(1);
+    if (existing.length) {
+      await tx
+        .update(contentFlagsTable)
+        .set({ violationCount: total })
+        .where(eq(contentFlagsTable.id, existing[0]!.id));
+      return;
+    }
+    await tx.insert(contentFlagsTable).values({
+      id: randomId("flag"),
+      userId: params.userId,
+      userName: params.userName,
+      reporterId: null,
+      reporterName: "System",
+      reporterRole: "system",
+      reason: "nsfw_threshold",
+      kind: "nsfw_threshold",
+      content: `User has reached ${total} NSFW violations.`,
+      status: "open",
+      violationCount: total,
+      resolved: false,
+    });
+  });
+}
+
+export { recordNsfwViolation };
+
+router.get("/flags", async (req, res) => {
+  const { kind } = req.query;
+  let rowsQ = db
     .select()
     .from(contentFlagsTable)
     .orderBy(desc(contentFlagsTable.createdAt))
-    .limit(100);
-  res.json({ flags });
+    .limit(200);
+  const rows = kind
+    ? await db
+        .select()
+        .from(contentFlagsTable)
+        .where(eq(contentFlagsTable.kind, String(kind)))
+        .orderBy(desc(contentFlagsTable.createdAt))
+        .limit(200)
+    : await rowsQ;
+  if (!rows.length) return res.json({ flags: [] });
+  const ids = rows.map((r) => r.id);
+  const replies = await db
+    .select()
+    .from(flagRepliesTable)
+    .where(inArray(flagRepliesTable.flagId, ids));
+  const repliesByFlag = new Map<string, typeof replies>();
+  for (const r of replies) {
+    const arr = repliesByFlag.get(r.flagId) ?? [];
+    arr.push(r);
+    repliesByFlag.set(r.flagId, arr);
+  }
+  // For NSFW threshold flags, attach the per-violation list.
+  const nsfwOffenderIds = rows
+    .filter((r) => r.kind === "nsfw_threshold" && r.userId)
+    .map((r) => r.userId as string);
+  const violations = nsfwOffenderIds.length
+    ? await db
+        .select()
+        .from(nsfwViolationsTable)
+        .where(inArray(nsfwViolationsTable.userId, nsfwOffenderIds))
+        .orderBy(desc(nsfwViolationsTable.createdAt))
+    : [];
+  const violationsByUser = new Map<string, typeof violations>();
+  for (const v of violations) {
+    const arr = violationsByUser.get(v.userId) ?? [];
+    arr.push(v);
+    violationsByUser.set(v.userId, arr);
+  }
+  const enriched = rows.map((f) => {
+    const sortedReplies = (repliesByFlag.get(f.id) ?? []).sort(
+      (a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
+    );
+    return {
+      ...f,
+      replies: sortedReplies,
+      violations:
+        f.kind === "nsfw_threshold" && f.userId
+          ? (violationsByUser.get(f.userId) ?? []).slice(0, 200)
+          : [],
+    };
+  });
+  res.json({ flags: enriched });
 });
 
+// Legacy resolve endpoint — keep working.
 router.patch("/flags/:id", async (req, res) => {
   const { id } = req.params;
   const { resolved } = req.body || {};
@@ -520,11 +662,103 @@ router.patch("/flags/:id", async (req, res) => {
     .set({
       resolved: !!resolved,
       resolvedAt: resolved ? new Date() : null,
+      status: resolved ? "resolved" : "open",
     })
     .where(eq(contentFlagsTable.id, id))
     .returning();
   if (!updated.length) return res.status(404).json({ error: "Not found" });
   res.json({ flag: updated[0] });
+});
+
+// Admin actions on a flag: warn, ban, resolve, dismiss, reply.
+router.post("/flags/:id/action", async (req, res) => {
+  const { id } = req.params;
+  const { action, message, adminId, adminName } = req.body || {};
+  const flag = (await db
+    .select()
+    .from(contentFlagsTable)
+    .where(eq(contentFlagsTable.id, id))
+    .limit(1))[0];
+  if (!flag) return res.status(404).json({ error: "Not found" });
+
+  switch (action) {
+    case "warn": {
+      if (flag.userId) {
+        await db
+          .update(usersTable)
+          .set({ warningCount: sql`${usersTable.warningCount} + 1` })
+          .where(eq(usersTable.id, flag.userId));
+      }
+      await db
+        .update(contentFlagsTable)
+        .set({ status: "warned", adminNote: message ? String(message) : flag.adminNote })
+        .where(eq(contentFlagsTable.id, id));
+      if (message) {
+        await db.insert(flagRepliesTable).values({
+          id: randomId("rep"),
+          flagId: id,
+          authorRole: "admin",
+          authorId: adminId ? String(adminId) : null,
+          authorName: String(adminName || "Admin"),
+          message: String(message),
+        });
+      }
+      break;
+    }
+    case "ban": {
+      if (flag.userId) {
+        await db
+          .update(usersTable)
+          .set({ status: "inactive", bannedAt: new Date() })
+          .where(eq(usersTable.id, flag.userId));
+      }
+      await db
+        .update(contentFlagsTable)
+        .set({
+          status: "banned",
+          resolved: true,
+          resolvedAt: new Date(),
+          adminNote: message ? String(message) : flag.adminNote,
+        })
+        .where(eq(contentFlagsTable.id, id));
+      break;
+    }
+    case "resolve": {
+      await db
+        .update(contentFlagsTable)
+        .set({ status: "resolved", resolved: true, resolvedAt: new Date() })
+        .where(eq(contentFlagsTable.id, id));
+      break;
+    }
+    case "dismiss": {
+      await db
+        .update(contentFlagsTable)
+        .set({ status: "dismissed", resolved: true, resolvedAt: new Date() })
+        .where(eq(contentFlagsTable.id, id));
+      break;
+    }
+    case "reply": {
+      if (!message) return res.status(400).json({ error: "message required" });
+      await db.insert(flagRepliesTable).values({
+        id: randomId("rep"),
+        flagId: id,
+        authorRole: "admin",
+        authorId: adminId ? String(adminId) : null,
+        authorName: String(adminName || "Admin"),
+        message: String(message),
+      });
+      break;
+    }
+    default:
+      return res.status(400).json({ error: "Unknown action" });
+  }
+
+  const updated = (await db
+    .select()
+    .from(contentFlagsTable)
+    .where(eq(contentFlagsTable.id, id))
+    .limit(1))[0]!;
+  res.json({ flag: updated });
 });
 
 export default router;

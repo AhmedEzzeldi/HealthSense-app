@@ -1,4 +1,4 @@
-import { boolean, pgTable, text, timestamp, varchar } from "drizzle-orm/pg-core";
+import { boolean, integer, pgTable, text, timestamp, varchar } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -14,6 +14,8 @@ export const usersTable = pgTable("users", {
   gender: varchar("gender", { length: 16 }),
   consentForHistory: boolean("consent_for_history").notNull().default(true),
   consentForResearch: boolean("consent_for_research").notNull().default(false),
+  warningCount: integer("warning_count").notNull().default(0),
+  bannedAt: timestamp("banned_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

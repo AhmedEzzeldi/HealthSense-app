@@ -22,13 +22,39 @@ import { api } from "@/services/api";
 
 type Tab = "dashboard" | "users" | "diseases" | "models" | "audit" | "flags";
 
+interface FlagReply {
+  id: string;
+  authorRole: string;
+  authorName: string;
+  message: string;
+  createdAt: string;
+}
+interface NsfwViolation {
+  id: string;
+  source: string;
+  content: string;
+  createdAt: string;
+}
 interface ContentFlag {
   id: string;
   userId: string | null;
+  userName: string;
+  reporterId: string | null;
+  reporterName: string | null;
+  reporterRole: string | null;
   reason: string;
-  text: string | null;
-  createdAt: string;
+  kind: string;
+  targetType: string | null;
+  targetId: string | null;
+  targetName: string | null;
+  content: string;
+  status: string;
+  adminNote: string | null;
+  violationCount: number;
   resolved: boolean;
+  createdAt: string;
+  replies?: FlagReply[];
+  violations?: NsfwViolation[];
 }
 
 interface AdminUser {
@@ -96,6 +122,7 @@ function fmtDateTime(iso: string) {
 export default function AdminScreen() {
   const { t: tt } = useTranslation();
   useReadable(tt("a11y.adminSummary"));
+  const { user } = useAuth();
   const c = useColors();
   const insets = useSafeAreaInsets();
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;
@@ -166,15 +193,30 @@ export default function AdminScreen() {
     },
   ];
 
-  async function resolveFlag(flagId: string) {
+  async function flagAction(
+    flagId: string,
+    action: "warn" | "ban" | "resolve" | "dismiss" | "reply",
+    message?: string,
+  ) {
     try {
-      await api.patch(`/chat/flags/${flagId}`, { resolved: true });
-      setFlags((prev) =>
-        prev.map((f) => (f.id === flagId ? { ...f, resolved: true } : f)),
+      const r = await api.post<{ flag: ContentFlag }>(
+        `/chat/flags/${flagId}/action`,
+        {
+          action,
+          message,
+          adminId: user?.id,
+          adminName: user?.name,
+        },
       );
+      // Reload to get fresh replies/violations
+      await loadAll();
+      return r.flag;
     } catch (e) {
-      console.warn("[admin] resolve flag failed", (e as Error).message);
+      console.warn("[admin] flag action failed", (e as Error).message);
     }
+  }
+  async function resolveFlag(flagId: string) {
+    await flagAction(flagId, "resolve");
   }
 
   const filteredUsers = users.filter(
@@ -270,7 +312,7 @@ export default function AdminScreen() {
           <AuditTab logs={filteredAudit} filter={auditFilter} onFilter={setAuditFilter} />
         )}
         {loaded && activeTab === "flags" && (
-          <FlagsTab flags={flags} onResolve={resolveFlag} />
+          <FlagsTab flags={flags} onAction={flagAction} />
         )}
       </ScrollView>
     </View>
@@ -279,13 +321,35 @@ export default function AdminScreen() {
 
 function FlagsTab({
   flags,
-  onResolve,
+  onAction,
 }: {
   flags: ContentFlag[];
-  onResolve: (id: string) => void;
+  onAction: (
+    id: string,
+    action: "warn" | "ban" | "resolve" | "dismiss" | "reply",
+    message?: string,
+  ) => Promise<unknown>;
 }) {
   const c = useColors();
   const { t } = useTranslation();
+  const confirm = useConfirm();
+  const [filter, setFilter] = useState<
+    "all" | "safety" | "nsfw_threshold" | "patient_report" | "doctor_report"
+  >("all");
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+
+  const KIND_FILTERS: { key: typeof filter; label: string }[] = [
+    { key: "all", label: t("admin.flagFilterAll") },
+    { key: "safety", label: t("admin.flagFilterSafety") },
+    { key: "nsfw_threshold", label: t("admin.flagKindNsfw") },
+    { key: "patient_report", label: t("admin.flagKindPatientReport") },
+    { key: "doctor_report", label: t("admin.flagKindDoctorReport") },
+  ];
+
+  const visible =
+    filter === "all" ? flags : flags.filter((f) => f.kind === filter);
+
   if (flags.length === 0) {
     return (
       <View style={{ paddingVertical: 30, alignItems: "center" }}>
@@ -296,82 +360,342 @@ function FlagsTab({
       </View>
     );
   }
+
+  function kindIcon(kind: string): React.ComponentProps<typeof Feather>["name"] {
+    if (kind === "nsfw_threshold") return "alert-octagon";
+    if (kind === "patient_report" || kind === "doctor_report") return "flag";
+    return "alert-triangle";
+  }
+
+  function statusColor(s: string) {
+    switch (s) {
+      case "resolved":
+        return c.success;
+      case "warned":
+        return c.warning;
+      case "banned":
+        return c.destructive;
+      case "dismissed":
+        return c.mutedForeground;
+      default:
+        return c.destructive;
+    }
+  }
+
+  async function doBan(f: ContentFlag) {
+    const ok = await confirm({
+      title: t("admin.confirmBanTitle"),
+      message: t("admin.confirmBanMsg", { name: f.userName }),
+      confirmText: t("admin.banUser"),
+      destructive: true,
+    });
+    if (ok) await onAction(f.id, "ban");
+  }
+
   return (
     <View style={{ gap: 10 }}>
-      {flags.map((f) => (
-        <View
-          key={f.id}
-          style={{
-            backgroundColor: c.card,
-            borderColor: f.resolved ? c.border : c.destructive,
-            borderWidth: 1,
-            borderRadius: 12,
-            padding: 12,
-            opacity: f.resolved ? 0.6 : 1,
-          }}
-        >
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              alignItems: "center",
-              marginBottom: 6,
-            }}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Feather
-                name={f.reason === "nsfw" ? "alert-octagon" : "alert-triangle"}
-                size={14}
-                color={f.resolved ? c.mutedForeground : c.destructive}
-              />
-              <Text
-                style={{
-                  color: f.resolved ? c.mutedForeground : c.destructive,
-                  fontWeight: "700",
-                  fontSize: 12,
-                  textTransform: "uppercase",
-                }}
-              >
-                {f.reason}
-              </Text>
-            </View>
-            <Text style={{ color: c.mutedForeground, fontSize: 11 }}>
-              {fmtDateTime(f.createdAt)}
-            </Text>
-          </View>
-          {f.userId && (
-            <Text style={{ color: c.mutedForeground, fontSize: 11, marginBottom: 4 }}>
-              {t("admin.flagUserPrefix", { id: f.userId })}
-            </Text>
-          )}
-          {f.text && (
-            <Text
-              style={{ color: c.foreground, fontSize: 13 }}
-              numberOfLines={4}
-              ellipsizeMode="tail"
-            >
-              "{f.text}"
-            </Text>
-          )}
-          {!f.resolved && (
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        {KIND_FILTERS.map((kf) => {
+          const active = filter === kf.key;
+          return (
             <TouchableOpacity
-              onPress={() => onResolve(f.id)}
+              key={kf.key}
+              onPress={() => setFilter(kf.key)}
               style={{
-                marginTop: 8,
-                alignSelf: "flex-start",
-                paddingHorizontal: 12,
+                paddingHorizontal: 10,
                 paddingVertical: 6,
-                borderRadius: 8,
-                backgroundColor: c.primary,
+                borderRadius: 999,
+                borderWidth: 1,
+                backgroundColor: active ? c.primary : c.muted,
+                borderColor: active ? c.primary : c.border,
               }}
             >
-              <Text style={{ color: "#fff", fontSize: 12, fontWeight: "600" }}>
-                {t("admin.markResolved")}
+              <Text
+                style={{
+                  color: active ? c.primaryForeground : c.foreground,
+                  fontSize: 11,
+                  fontWeight: "600",
+                }}
+              >
+                {kf.label}
               </Text>
             </TouchableOpacity>
-          )}
-        </View>
-      ))}
+          );
+        })}
+      </View>
+
+      {visible.length === 0 && (
+        <Text style={{ color: c.mutedForeground, padding: 12, textAlign: "center" }}>
+          {t("admin.noFlaggedContent")}
+        </Text>
+      )}
+
+      {visible.map((f) => {
+        const isOpen = f.status === "open" || !f.resolved;
+        const isReport = f.kind === "patient_report" || f.kind === "doctor_report";
+        const isNsfw = f.kind === "nsfw_threshold";
+        const showAll = expanded[f.id];
+        const violations = f.violations ?? [];
+        return (
+          <View
+            key={f.id}
+            style={{
+              backgroundColor: c.card,
+              borderColor: isOpen ? c.destructive : c.border,
+              borderWidth: 1,
+              borderRadius: 12,
+              padding: 12,
+              opacity: isOpen ? 1 : 0.85,
+            }}
+          >
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: 6,
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <Feather name={kindIcon(f.kind)} size={14} color={statusColor(f.status)} />
+                <Text
+                  style={{
+                    color: statusColor(f.status),
+                    fontWeight: "700",
+                    fontSize: 12,
+                    textTransform: "uppercase",
+                  }}
+                >
+                  {t(`admin.flagKind.${f.kind}`, f.kind)}
+                </Text>
+                <View
+                  style={{
+                    backgroundColor: statusColor(f.status) + "20",
+                    paddingHorizontal: 6,
+                    paddingVertical: 2,
+                    borderRadius: 6,
+                  }}
+                >
+                  <Text style={{ fontSize: 10, color: statusColor(f.status), fontWeight: "700" }}>
+                    {t(`admin.flagStatus.${f.status}`, f.status)}
+                  </Text>
+                </View>
+              </View>
+              <Text style={{ color: c.mutedForeground, fontSize: 11 }}>
+                {fmtDateTime(f.createdAt)}
+              </Text>
+            </View>
+
+            {isReport ? (
+              <View style={{ marginBottom: 6 }}>
+                <Text style={{ color: c.mutedForeground, fontSize: 11 }}>
+                  {t("admin.flagReporter", {
+                    name: f.reporterName ?? "—",
+                    role: f.reporterRole ?? "",
+                  })}
+                </Text>
+                <Text style={{ color: c.foreground, fontSize: 13, marginTop: 2 }}>
+                  {t("admin.flagAbout", {
+                    targetType: t(`report.target.${f.targetType ?? "patient"}`, f.targetType ?? ""),
+                    targetName: f.targetName ?? "—",
+                  })}
+                </Text>
+              </View>
+            ) : (
+              <Text style={{ color: c.mutedForeground, fontSize: 11, marginBottom: 4 }}>
+                {f.userName} {f.userId ? `(${f.userId})` : ""}
+              </Text>
+            )}
+
+            <Text style={{ color: c.foreground, fontSize: 13 }}>{f.content}</Text>
+
+            {isNsfw && (
+              <View style={{ marginTop: 8 }}>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
+                >
+                  <Text style={{ color: c.foreground, fontWeight: "600", fontSize: 12 }}>
+                    {t("admin.violationsHeading", { count: f.violationCount || violations.length })}
+                  </Text>
+                  {violations.length > 5 && (
+                    <TouchableOpacity
+                      onPress={() => setExpanded((p) => ({ ...p, [f.id]: !showAll }))}
+                    >
+                      <Text style={{ color: c.primary, fontSize: 11, fontWeight: "600" }}>
+                        {showAll ? t("common.collapse") : t("common.showAll")}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+                <View style={{ marginTop: 6, gap: 4 }}>
+                  {(showAll ? violations : violations.slice(0, 5)).map((v) => (
+                    <View
+                      key={v.id}
+                      style={{
+                        backgroundColor: c.muted,
+                        borderRadius: 8,
+                        padding: 6,
+                        flexDirection: "row",
+                        gap: 8,
+                      }}
+                    >
+                      <Text style={{ color: c.mutedForeground, fontSize: 10, width: 110 }}>
+                        {fmtDateTime(v.createdAt)}
+                      </Text>
+                      <Text style={{ color: c.secondary, fontSize: 10, fontWeight: "700", width: 60 }}>
+                        {t(`admin.nsfwSource.${v.source}`, v.source)}
+                      </Text>
+                      <Text
+                        style={{ color: c.foreground, fontSize: 11, flex: 1 }}
+                        numberOfLines={1}
+                      >
+                        {v.content}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
+
+            {(f.replies ?? []).length > 0 && (
+              <View style={{ marginTop: 10, gap: 6 }}>
+                {(f.replies ?? []).map((rep) => (
+                  <View
+                    key={rep.id}
+                    style={{
+                      backgroundColor:
+                        rep.authorRole === "admin" ? c.secondary + "12" : c.muted,
+                      borderRadius: 8,
+                      padding: 8,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        color: rep.authorRole === "admin" ? c.secondary : c.foreground,
+                        fontSize: 10,
+                        fontWeight: "700",
+                      }}
+                    >
+                      {rep.authorName} ({rep.authorRole}) · {fmtDateTime(rep.createdAt)}
+                    </Text>
+                    <Text style={{ color: c.foreground, fontSize: 12, marginTop: 2 }}>
+                      {rep.message}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            {isOpen && (
+              <>
+                <View style={{ flexDirection: "row", marginTop: 10, gap: 6 }}>
+                  <TextInput
+                    value={drafts[f.id] || ""}
+                    onChangeText={(v) => setDrafts((p) => ({ ...p, [f.id]: v }))}
+                    placeholder={t("admin.flagReplyPlaceholder")}
+                    placeholderTextColor={c.mutedForeground}
+                    style={{
+                      flex: 1,
+                      borderWidth: 1,
+                      borderColor: c.border,
+                      backgroundColor: c.background,
+                      color: c.foreground,
+                      borderRadius: 8,
+                      paddingHorizontal: 10,
+                      paddingVertical: 8,
+                      fontSize: 13,
+                    }}
+                  />
+                  <TouchableOpacity
+                    onPress={async () => {
+                      const msg = (drafts[f.id] || "").trim();
+                      if (!msg) return;
+                      await onAction(f.id, "reply", msg);
+                      setDrafts((p) => ({ ...p, [f.id]: "" }));
+                    }}
+                    style={{
+                      backgroundColor: c.primary,
+                      paddingHorizontal: 12,
+                      borderRadius: 8,
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Feather name="send" size={14} color="#fff" />
+                  </TouchableOpacity>
+                </View>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+                  {f.userId && (
+                    <TouchableOpacity
+                      onPress={async () => {
+                        const msg = (drafts[f.id] || "").trim() || undefined;
+                        await onAction(f.id, "warn", msg);
+                        setDrafts((p) => ({ ...p, [f.id]: "" }));
+                      }}
+                      style={{
+                        backgroundColor: c.warning,
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: 8,
+                      }}
+                    >
+                      <Text style={{ color: "#fff", fontSize: 11, fontWeight: "700" }}>
+                        {t("admin.warnUser")}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                  {f.userId && (
+                    <TouchableOpacity
+                      onPress={() => doBan(f)}
+                      style={{
+                        backgroundColor: c.destructive,
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: 8,
+                      }}
+                    >
+                      <Text style={{ color: "#fff", fontSize: 11, fontWeight: "700" }}>
+                        {t("admin.banUser")}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity
+                    onPress={() => onAction(f.id, "resolve")}
+                    style={{
+                      backgroundColor: c.primary,
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      borderRadius: 8,
+                    }}
+                  >
+                    <Text style={{ color: "#fff", fontSize: 11, fontWeight: "700" }}>
+                      {t("admin.markResolved")}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => onAction(f.id, "dismiss")}
+                    style={{
+                      backgroundColor: c.muted,
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      borderRadius: 8,
+                      borderWidth: 1,
+                      borderColor: c.border,
+                    }}
+                  >
+                    <Text style={{ color: c.foreground, fontSize: 11, fontWeight: "700" }}>
+                      {t("admin.dismissFlag")}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+          </View>
+        );
+      })}
     </View>
   );
 }

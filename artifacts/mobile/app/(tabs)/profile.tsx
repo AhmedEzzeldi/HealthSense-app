@@ -365,6 +365,44 @@ export default function ProfileScreen() {
         </Section>
       )}
 
+      {user.role === "patient" && (
+        <Section title={t("report.title")}>
+          <TouchableOpacity
+            style={styles.consentRow}
+            onPress={() => router.push("/report")}
+            accessibilityRole="button"
+          >
+            <Feather name="alert-triangle" size={18} color={c.warning} />
+            <View style={{ flex: 1 }}>
+              <Text
+                style={[
+                  styles.consentLabel,
+                  {
+                    color: c.foreground,
+                    textAlign: isRTLLanguage(settings.language) ? "right" : "left",
+                    writingDirection: isRTLLanguage(settings.language) ? "rtl" : "ltr",
+                  },
+                ]}
+              >
+                {t("report.openButton")}
+              </Text>
+              <Text
+                style={[
+                  styles.subhead,
+                  {
+                    color: c.mutedForeground,
+                    textAlign: isRTLLanguage(settings.language) ? "right" : "left",
+                  },
+                ]}
+              >
+                {t("report.openButtonSub")}
+              </Text>
+            </View>
+            <Feather name="chevron-right" size={18} color={c.mutedForeground} />
+          </TouchableOpacity>
+        </Section>
+      )}
+
       <Section title={t("profile.notifications")}>
         <ToggleRow
           icon="bell"

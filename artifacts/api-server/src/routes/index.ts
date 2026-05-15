@@ -12,6 +12,8 @@ import attachmentsRouter from "./attachments";
 import filesAnalyzeRouter from "./files-analyze";
 import scansRouter from "./scans";
 import voiceTranscribeRouter from "./voice-transcribe";
+import reportsRouter from "./reports";
+import usersListRouter from "./users-list";
 
 const router: IRouter = Router();
 
@@ -28,5 +30,7 @@ router.use("/attachments", attachmentsRouter);
 router.use("/files", filesAnalyzeRouter);
 router.use("/scans", scansRouter);
 router.use("/voice", voiceTranscribeRouter);
+router.use("/reports", reportsRouter);
+router.use("/users", usersListRouter);
 
 export default router;

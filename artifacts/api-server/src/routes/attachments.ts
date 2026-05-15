@@ -1,7 +1,9 @@
 import { Router, type IRouter } from "express";
 import { and, desc, eq } from "drizzle-orm";
-import { db, fileAttachmentsTable } from "@workspace/db";
+import { db, fileAttachmentsTable, usersTable } from "@workspace/db";
 import { randomId } from "../lib/id";
+import { classifySafety } from "../lib/safety";
+import { recordNsfwViolation } from "./chat";
 
 const router: IRouter = Router();
 
@@ -28,6 +30,24 @@ router.post("/", async (req, res) => {
       dataUrl,
     })
     .returning();
+  // Lightweight NSFW heuristic on the filename — catches obvious cases like
+  // "porn.mp4" or "nude_pic.jpg". Real NSFW image scanning would require a
+  // CV model; filename matching is the pragmatic first pass.
+  if (classifySafety(String(filename)) === "nsfw") {
+    const userRow = (await db
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.id, String(userId)))
+      .limit(1))[0];
+    const isVoice =
+      String(kind) === "voice" || String(mimeType).startsWith("audio/");
+    await recordNsfwViolation({
+      userId: String(userId),
+      userName: userRow?.name ?? "Patient",
+      source: isVoice ? "attachment_voice" : "attachment_file",
+      content: `${kind}: ${filename}`,
+    });
+  }
   res.status(201).json({ attachment: inserted[0] });
 });
 

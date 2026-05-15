@@ -51,6 +51,15 @@ export default function DoctorTabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="report"
+        options={{
+          title: t("report.title"),
+          tabBarIcon: ({ color }) => (
+            <Feather name="alert-triangle" size={22} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="settings"
         options={{
           title: t("common.settings"),
