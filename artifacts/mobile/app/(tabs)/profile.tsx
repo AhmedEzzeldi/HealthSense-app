@@ -369,7 +369,7 @@ export default function ProfileScreen() {
         <ToggleRow
           icon="bell"
           label={t("profile.pushTitle")}
-          sub={t("profile.pushSub")}
+          sub={t(user.role === "admin" ? "profile.pushSubAdmin" : "profile.pushSub")}
           value={settings.pushEnabled}
           onChange={togglePush}
         />

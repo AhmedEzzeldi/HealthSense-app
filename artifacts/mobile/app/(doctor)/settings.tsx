@@ -308,7 +308,7 @@ export default function DoctorSettingsScreen() {
         <ToggleRow
           icon="bell"
           label={t("profile.pushTitle")}
-          sub={t("profile.pushSub")}
+          sub={t("profile.pushSubDoctor")}
           value={settings.pushEnabled}
           onChange={togglePush}
         />

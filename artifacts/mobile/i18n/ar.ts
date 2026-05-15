@@ -526,6 +526,8 @@ const ar: Translations = {
     notifications: "الإشعارات",
     pushTitle: "الإشعارات الفورية",
     pushSub: "احصل على إشعار عند انتهاء التحليل",
+    pushSubDoctor: "احصل على إشعار عند حجز أي موعد",
+    pushSubAdmin: "احصل على إشعار عند استلام أي بلاغ",
     pushEnabled: "تم تفعيل الإشعارات الفورية",
     pushDisabled: "تم تعطيل الإشعارات الفورية",
     pushPermRequired: "إذن الإشعارات مطلوب",

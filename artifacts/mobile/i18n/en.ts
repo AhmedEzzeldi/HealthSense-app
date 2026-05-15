@@ -524,6 +524,8 @@ const en = {
     notifications: "Notifications",
     pushTitle: "Push Notifications",
     pushSub: "Get notified when an analysis finishes",
+    pushSubDoctor: "Get notified whenever an appointment is reserved",
+    pushSubAdmin: "Get notified whenever a flag is received",
     pushEnabled: "Push notifications enabled",
     pushDisabled: "Push notifications disabled",
     pushPermRequired: "Notification permission required",
