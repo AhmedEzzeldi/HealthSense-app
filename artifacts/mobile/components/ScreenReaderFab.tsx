@@ -64,6 +64,8 @@ export function ScreenReaderFab() {
   const toast = useToast();
   const { text } = useScreenReaderContext();
   const { user } = useAuth();
+  const { settings } = useSettings();
+  const isRTL = isRTLLanguage(settings.language);
   const pathname = usePathname();
   const [speaking, setSpeaking] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
@@ -127,6 +129,12 @@ export function ScreenReaderFab() {
     return null;
   }
 
+  // Honour the user's accessibility preference: only show the read-aloud
+  // floating button when explicitly enabled in profile/settings.
+  if (!settings.screenReaderEnabled) {
+    return null;
+  }
+
   // Hide on auth pages — no useful content to read on a sign-in form, and
   // it would clash with the keyboard.
   if (pathname?.startsWith("/(auth)") || pathname === "/login" || pathname === "/register" || pathname === "/forgot-password") {
@@ -174,8 +182,6 @@ export function ScreenReaderFab() {
     });
   };
 
-  const { settings } = useSettings();
-  const isRTL = isRTLLanguage(settings.language);
   return (
     <View
       pointerEvents="box-none"

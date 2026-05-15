@@ -489,10 +489,7 @@ export default function DoctorSettingsScreen() {
           onValueChange={onChange}
           trackColor={{ false: c.border, true: c.primary + "80" }}
           thumbColor={value ? c.primary : c.mutedForeground}
-          style={[
-          styles.consentSwitch,
-          isRTL && Platform.OS === "web" ? { transform: [{ scaleX: -1 }] } : null,
-        ]}
+          style={styles.consentSwitch}
         />
       </View>
     );

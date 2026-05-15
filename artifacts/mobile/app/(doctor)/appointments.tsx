@@ -17,6 +17,7 @@ import { api } from "@/services/api";
 import { useAuth } from "@/context/AuthContext";
 import { useColors } from "@/hooks/useColors";
 import { useToast } from "@/components/Toast";
+import { WelcomeTour } from "@/components/WelcomeTour";
 
 interface DocAppointment {
   id: string;
@@ -58,6 +59,7 @@ export default function DoctorAppointmentsScreen() {
 
   return (
     <View style={[styles.flex, { backgroundColor: c.background }]}>
+      <WelcomeTour />
       <View style={[styles.header, { paddingTop: insets.top + topPaddingWeb + 12 }]}>
         <Text style={[styles.title, { color: c.foreground }]}>
           {t("doctor.appointmentsTitle")}

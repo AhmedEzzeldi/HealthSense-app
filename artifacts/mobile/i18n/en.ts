@@ -603,6 +603,15 @@ const en = {
     chatTip: "Describe what you feel in plain language — we'll do the rest.",
     historyTip: "All past diagnoses are kept here for you and your doctor.",
     profileTip: "Change language, font size, and accessibility from Profile.",
+    doctorWelcome: "Welcome, Doctor",
+    doctorWelcomeBody:
+      "Manage your appointments, review patient histories, and tailor your experience from settings.",
+    doctorAppointmentsTip:
+      "See every appointment patients reserve with you. Tap one to review the full case.",
+    doctorPatientsTip:
+      "Browse your patient list and open any patient to read their diagnosis history or export a PDF.",
+    doctorSettingsTip:
+      "Update your professional profile, language, accessibility, and notification preferences here.",
     finish: "Got it",
   },
   scans: {

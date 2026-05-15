@@ -14,17 +14,27 @@ export function WelcomeTour() {
   const [step, setStep] = useState(0);
 
   const visible =
-    !!user && user.role === "patient" && settings.hasCompletedTour === false;
+    !!user &&
+    (user.role === "patient" || user.role === "doctor") &&
+    settings.hasCompletedTour === false;
 
   if (!visible) return null;
 
-  const tips = [
-    { icon: "heart" as const, title: t("tour.welcome"), body: t("tour.welcomeBody") },
-    { icon: "home" as const, title: t("tabs.home"), body: t("tour.homeTip") },
-    { icon: "message-square" as const, title: t("tabs.chats"), body: t("tour.chatTip") },
-    { icon: "clock" as const, title: t("tabs.history"), body: t("tour.historyTip") },
-    { icon: "user" as const, title: t("tabs.profile"), body: t("tour.profileTip") },
-  ];
+  const isDoctor = user!.role === "doctor";
+  const tips = isDoctor
+    ? [
+        { icon: "activity" as const, title: t("tour.doctorWelcome"), body: t("tour.doctorWelcomeBody") },
+        { icon: "calendar" as const, title: t("tabs.appointments"), body: t("tour.doctorAppointmentsTip") },
+        { icon: "users" as const, title: t("tabs.patients"), body: t("tour.doctorPatientsTip") },
+        { icon: "settings" as const, title: t("common.settings"), body: t("tour.doctorSettingsTip") },
+      ]
+    : [
+        { icon: "heart" as const, title: t("tour.welcome"), body: t("tour.welcomeBody") },
+        { icon: "home" as const, title: t("tabs.home"), body: t("tour.homeTip") },
+        { icon: "message-square" as const, title: t("tabs.chats"), body: t("tour.chatTip") },
+        { icon: "clock" as const, title: t("tabs.history"), body: t("tour.historyTip") },
+        { icon: "user" as const, title: t("tabs.profile"), body: t("tour.profileTip") },
+      ];
   const total = tips.length;
   const cur = tips[step]!;
   const isLast = step === total - 1;
