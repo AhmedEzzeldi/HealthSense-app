@@ -676,7 +676,22 @@ export default function SymptomWizardScreen() {
           },
         ]}
       >
-        <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn} hitSlop={8}>
+        <TouchableOpacity
+          onPress={() => {
+            // The session-init effect calls router.replace to add ?sessionId
+            // to the URL on first mount, which can leave the navigation
+            // history empty (canGoBack === false) — making router.back() a
+            // no-op the very first time. Fall back to the chats tab so the
+            // arrow always works.
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace("/(tabs)/chats");
+            }
+          }}
+          style={styles.iconBtn}
+          hitSlop={8}
+        >
           <Feather name="arrow-left" size={22} color={c.foreground} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>

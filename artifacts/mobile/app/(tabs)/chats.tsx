@@ -33,7 +33,10 @@ export default function ChatsScreen() {
   async function startNew() {
     try {
       const s = await createSession(t("chat.newChat"));
-      router.replace({ pathname: "/symptom-wizard", params: { sessionId: s.id } });
+      // Use push (not replace) so the back arrow in the chat screen can
+      // return the user to this list. With replace, the chats tab is
+      // dropped from history and back appears "glitched".
+      router.push({ pathname: "/symptom-wizard", params: { sessionId: s.id } });
     } catch (e) {
       toast.error((e as Error).message);
     }
