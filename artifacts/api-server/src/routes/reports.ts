@@ -160,7 +160,7 @@ router.post("/", async (req, res) => {
   res.status(201).json({ flag: inserted });
 });
 
-// List the current user's own reports (with admin replies).
+// List the current user's own filed reports (with admin replies).
 router.get("/mine", async (req, res) => {
   const { userId } = req.query;
   if (!userId) return res.status(400).json({ error: "userId required" });
@@ -179,6 +179,52 @@ router.get("/mine", async (req, res) => {
     .orderBy(desc(contentFlagsTable.createdAt));
   const enriched = await attachReplies(rows as FlagRow[]);
   res.json({ reports: enriched });
+});
+
+// Notifications addressed TO the user from admins: warnings, bans, NSFW
+// threshold actions, safety flags. Gives the patient/doctor visibility into
+// their own moderation status and any admin replies they received.
+router.get("/notifications", async (req, res) => {
+  const { userId } = req.query;
+  if (!userId) return res.status(400).json({ error: "userId required" });
+  const rows = await db
+    .select()
+    .from(contentFlagsTable)
+    .where(
+      and(
+        eq(contentFlagsTable.userId, String(userId)),
+        or(
+          eq(contentFlagsTable.kind, "safety"),
+          eq(contentFlagsTable.kind, "nsfw_threshold"),
+          eq(contentFlagsTable.kind, "patient_report"),
+          eq(contentFlagsTable.kind, "doctor_report"),
+        ),
+      ),
+    )
+    .orderBy(desc(contentFlagsTable.createdAt));
+  // Only surface flags that an admin has actually acted upon (warned/banned/
+  // resolved/dismissed/replied) so the user isn't shown bare "open" flags
+  // they haven't been notified about.
+  const filtered = (rows as FlagRow[]).filter(
+    (r) =>
+      r.status === "warned" ||
+      r.status === "banned" ||
+      r.status === "resolved" ||
+      r.status === "dismissed",
+  );
+  const enriched = await attachReplies(filtered);
+  // Also include any open flag that has an admin reply, so users see direct
+  // admin messages even before status changes.
+  const openWithReplies = await attachReplies(
+    (rows as FlagRow[]).filter((r) => r.status === "open"),
+  );
+  const openWithAdminReply = openWithReplies.filter((r) =>
+    (r.replies ?? []).some((rep) => rep!.authorRole === "admin"),
+  );
+  const merged = [...enriched, ...openWithAdminReply].sort(
+    (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+  );
+  res.json({ notifications: merged });
 });
 
 // Patient or doctor adds a follow-up reply on their own report.

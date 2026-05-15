@@ -195,7 +195,7 @@ export default function AdminScreen() {
 
   async function flagAction(
     flagId: string,
-    action: "warn" | "ban" | "resolve" | "dismiss" | "reply",
+    action: "warn" | "ban" | "unban" | "resolve" | "dismiss" | "reply",
     message?: string,
   ) {
     try {
@@ -326,7 +326,7 @@ function FlagsTab({
   flags: ContentFlag[];
   onAction: (
     id: string,
-    action: "warn" | "ban" | "resolve" | "dismiss" | "reply",
+    action: "warn" | "ban" | "unban" | "resolve" | "dismiss" | "reply",
     message?: string,
   ) => Promise<unknown>;
 }) {
@@ -431,7 +431,8 @@ function FlagsTab({
       )}
 
       {visible.map((f) => {
-        const isOpen = f.status === "open" || !f.resolved;
+        const isBanned = f.status === "banned";
+        const isOpen = (f.status === "open" || !f.resolved) && !isBanned;
         const isReport = f.kind === "patient_report" || f.kind === "doctor_report";
         const isNsfw = f.kind === "nsfw_threshold";
         const showAll = expanded[f.id];
@@ -590,6 +591,44 @@ function FlagsTab({
               </View>
             )}
 
+            {isBanned && f.userId && (
+              <View style={{ flexDirection: "row", marginTop: 10, gap: 6 }}>
+                <TextInput
+                  value={drafts[f.id] || ""}
+                  onChangeText={(v) => setDrafts((p) => ({ ...p, [f.id]: v }))}
+                  placeholder={t("admin.unbanReasonPlaceholder")}
+                  placeholderTextColor={c.mutedForeground}
+                  style={{
+                    flex: 1,
+                    borderWidth: 1,
+                    borderColor: c.border,
+                    backgroundColor: c.background,
+                    color: c.foreground,
+                    borderRadius: 8,
+                    paddingHorizontal: 10,
+                    paddingVertical: 8,
+                    fontSize: 13,
+                  }}
+                />
+                <TouchableOpacity
+                  onPress={async () => {
+                    const msg = (drafts[f.id] || "").trim() || undefined;
+                    await onAction(f.id, "unban", msg);
+                    setDrafts((p) => ({ ...p, [f.id]: "" }));
+                  }}
+                  style={{
+                    backgroundColor: c.success,
+                    paddingHorizontal: 12,
+                    borderRadius: 8,
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text style={{ color: "#fff", fontSize: 12, fontWeight: "700" }}>
+                    {t("admin.unbanUser")}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
             {isOpen && (
               <>
                 <View style={{ flexDirection: "row", marginTop: 10, gap: 6 }}>

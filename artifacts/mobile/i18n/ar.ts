@@ -31,6 +31,13 @@ const ar: Translations = {
     describeFirst: "يرجى وصف المشكلة.",
     myReports: "بلاغاتي",
     noneYet: "لم تقدم أي بلاغات بعد.",
+    fromAdmin: "إشعارات من الإدارة",
+    youHaveWarning: "تلقيت تحذيرًا",
+    youAreBanned: "حسابك محظور",
+    adminUpdate: "تحديث من الإدارة",
+    resolvedUpdate: "تم حل المشكلة",
+    bannedHelp:
+      "لا يمكنك استخدام هيلث سينس أثناء الحظر. تواصل مع الدعم إذا كنت تعتقد أن هذا خطأ.",
     replyPlaceholder: "رد…",
     adminReply: "المشرف",
     status: {
@@ -582,6 +589,8 @@ const ar: Translations = {
     flagReplyPlaceholder: "اكتب ردًا أو رسالة تحذير…",
     warnUser: "تحذير المستخدم",
     banUser: "حظر المستخدم",
+    unbanUser: "رفع الحظر",
+    unbanReasonPlaceholder: "ملاحظة اختيارية للمستخدم…",
     dismissFlag: "تجاهل",
     confirmBanTitle: "حظر المستخدم",
     confirmBanMsg: "حظر {{name}} نهائيًا؟ لن يتمكن من تسجيل الدخول مرة أخرى.",

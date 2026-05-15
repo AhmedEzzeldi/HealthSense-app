@@ -33,11 +33,13 @@ interface FlagReply {
 }
 interface Report {
   id: string;
+  kind?: string;
   targetType: string | null;
   targetName: string | null;
   content: string;
   status: string;
   createdAt: string;
+  adminNote?: string | null;
   replies?: FlagReply[];
 }
 
@@ -69,16 +71,23 @@ export default function ReportScreen() {
   const [submitting, setSubmitting] = useState(false);
 
   const [reports, setReports] = useState<Report[]>([]);
+  const [notifications, setNotifications] = useState<Report[]>([]);
   const [reportsLoading, setReportsLoading] = useState(true);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
 
   const loadReports = useCallback(async () => {
     if (!user) return;
     try {
-      const r = await api.get<{ reports: Report[] }>(
-        `/reports/mine?userId=${encodeURIComponent(user.id)}`,
-      );
+      const [r, n] = await Promise.all([
+        api.get<{ reports: Report[] }>(
+          `/reports/mine?userId=${encodeURIComponent(user.id)}`,
+        ),
+        api.get<{ notifications: Report[] }>(
+          `/reports/notifications?userId=${encodeURIComponent(user.id)}`,
+        ),
+      ]);
       setReports(r.reports ?? []);
+      setNotifications(n.notifications ?? []);
     } catch (e) {
       console.warn("[report] load reports failed", (e as Error).message);
     } finally {
@@ -387,6 +396,114 @@ export default function ReportScreen() {
             )}
           </TouchableOpacity>
         </View>
+
+        {notifications.length > 0 && (
+          <>
+            <Text style={[styles.sectionTitle, { color: c.foreground, marginTop: 6 }]}>
+              {t("report.fromAdmin")}
+            </Text>
+            {notifications.map((n) => {
+              const isBan = n.status === "banned";
+              const isWarn = n.status === "warned";
+              const isResolved = n.status === "resolved";
+              const accent = isBan
+                ? c.destructive
+                : isWarn
+                  ? c.warning
+                  : isResolved
+                    ? c.success
+                    : c.primary;
+              const heading = isBan
+                ? t("report.youAreBanned")
+                : isWarn
+                  ? t("report.youHaveWarning")
+                  : isResolved
+                    ? t("report.resolvedUpdate")
+                    : t("report.adminUpdate");
+              return (
+                <View
+                  key={n.id}
+                  style={[
+                    styles.card,
+                    {
+                      backgroundColor: c.card,
+                      borderColor: accent,
+                      borderWidth: 1.5,
+                    },
+                  ]}
+                >
+                  <View style={styles.rowGap}>
+                    <Feather
+                      name={
+                        isBan
+                          ? "slash"
+                          : isWarn
+                            ? "alert-triangle"
+                            : isResolved
+                              ? "check-circle"
+                              : "info"
+                      }
+                      size={18}
+                      color={accent}
+                    />
+                    <Text style={[styles.sectionTitle, { color: accent, fontSize: 14 }]}>
+                      {heading}
+                    </Text>
+                  </View>
+                  <Text style={[styles.itemSub, { color: c.mutedForeground }]}>
+                    {fmt(n.createdAt)}
+                  </Text>
+                  {n.adminNote ? (
+                    <Text style={{ color: c.foreground, fontSize: 13, marginTop: 4 }}>
+                      {n.adminNote}
+                    </Text>
+                  ) : null}
+                  {(n.replies ?? [])
+                    .filter((rep) => rep.authorRole === "admin")
+                    .map((rep) => (
+                      <View
+                        key={rep.id}
+                        style={{
+                          backgroundColor: accent + "12",
+                          borderRadius: 10,
+                          padding: 10,
+                          marginTop: 6,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            color: accent,
+                            fontSize: 11,
+                            fontWeight: "700",
+                            marginBottom: 2,
+                          }}
+                        >
+                          {t("report.adminReply")} · {fmt(rep.createdAt)}
+                        </Text>
+                        <Text style={{ color: c.foreground, fontSize: 13 }}>
+                          {rep.message}
+                        </Text>
+                      </View>
+                    ))}
+                  {isBan && (
+                    <View
+                      style={{
+                        marginTop: 8,
+                        backgroundColor: c.destructive + "12",
+                        borderRadius: 10,
+                        padding: 10,
+                      }}
+                    >
+                      <Text style={{ color: c.destructive, fontSize: 12 }}>
+                        {t("report.bannedHelp")}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+          </>
+        )}
 
         <Text style={[styles.sectionTitle, { color: c.foreground, marginTop: 6 }]}>
           {t("report.myReports")}

@@ -706,21 +706,62 @@ router.post("/flags/:id/action", async (req, res) => {
       break;
     }
     case "ban": {
-      if (flag.userId) {
-        await db
-          .update(usersTable)
-          .set({ status: "inactive", bannedAt: new Date() })
-          .where(eq(usersTable.id, flag.userId));
-      }
-      await db
-        .update(contentFlagsTable)
-        .set({
-          status: "banned",
-          resolved: true,
-          resolvedAt: new Date(),
-          adminNote: message ? String(message) : flag.adminNote,
-        })
-        .where(eq(contentFlagsTable.id, id));
+      await db.transaction(async (tx) => {
+        if (flag.userId) {
+          await tx
+            .update(usersTable)
+            .set({ status: "inactive", bannedAt: new Date() })
+            .where(eq(usersTable.id, flag.userId));
+        }
+        await tx
+          .update(contentFlagsTable)
+          .set({
+            status: "banned",
+            resolved: false,
+            adminNote: message ? String(message) : flag.adminNote,
+          })
+          .where(eq(contentFlagsTable.id, id));
+        if (message) {
+          await tx.insert(flagRepliesTable).values({
+            id: randomId("rep"),
+            flagId: id,
+            authorRole: "admin",
+            authorId: adminId ? String(adminId) : null,
+            authorName: String(adminName || "Admin"),
+            message: String(message),
+          });
+        }
+      });
+      break;
+    }
+    case "unban": {
+      await db.transaction(async (tx) => {
+        if (flag.userId) {
+          await tx
+            .update(usersTable)
+            .set({ status: "active", bannedAt: null })
+            .where(eq(usersTable.id, flag.userId));
+        }
+        await tx
+          .update(contentFlagsTable)
+          .set({
+            status: "resolved",
+            resolved: true,
+            resolvedAt: new Date(),
+            adminNote: message ? String(message) : flag.adminNote,
+          })
+          .where(eq(contentFlagsTable.id, id));
+        if (message) {
+          await tx.insert(flagRepliesTable).values({
+            id: randomId("rep"),
+            flagId: id,
+            authorRole: "admin",
+            authorId: adminId ? String(adminId) : null,
+            authorName: String(adminName || "Admin"),
+            message: String(message),
+          });
+        }
+      });
       break;
     }
     case "resolve": {

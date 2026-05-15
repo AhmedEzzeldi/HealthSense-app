@@ -29,6 +29,13 @@ const en = {
     describeFirst: "Please describe the issue.",
     myReports: "My reports",
     noneYet: "You haven't filed any reports yet.",
+    fromAdmin: "Notices from admin",
+    youHaveWarning: "You received a warning",
+    youAreBanned: "Your account is banned",
+    adminUpdate: "Admin update",
+    resolvedUpdate: "Issue resolved",
+    bannedHelp:
+      "You cannot use HealthSense while banned. Contact support if you believe this is a mistake.",
     replyPlaceholder: "Reply…",
     adminReply: "Admin",
     status: {
@@ -579,6 +586,8 @@ const en = {
     flagReplyPlaceholder: "Type a reply or warning message…",
     warnUser: "Warn user",
     banUser: "Ban user",
+    unbanUser: "Unban user",
+    unbanReasonPlaceholder: "Optional note to user…",
     dismissFlag: "Dismiss",
     confirmBanTitle: "Ban user",
     confirmBanMsg: "Permanently ban {{name}}? They will no longer be able to log in.",
