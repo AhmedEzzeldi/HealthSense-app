@@ -485,6 +485,30 @@ export default function ReportScreen() {
                         </Text>
                       </View>
                     ))}
+                  {isWarn && (
+                    <View
+                      style={{
+                        marginTop: 8,
+                        backgroundColor: c.warning + "18",
+                        borderRadius: 10,
+                        padding: 10,
+                      }}
+                    >
+                      <Text style={{ color: c.warning, fontSize: 12, fontWeight: "700", marginBottom: 4 }}>
+                        {t("report.warningConsequencesTitle")}
+                      </Text>
+                      <Text style={{ color: c.foreground, fontSize: 12, lineHeight: 18 }}>
+                        {t("report.warningConsequencesBody", {
+                          reason: t(`report.flagKind.${n.kind ?? "safety"}`, {
+                            defaultValue: t("report.flagKind.safety"),
+                          }),
+                        })}
+                      </Text>
+                      <Text style={{ color: c.mutedForeground, fontSize: 12, marginTop: 4, fontStyle: "italic" }}>
+                        {t("report.warningThanks")}
+                      </Text>
+                    </View>
+                  )}
                   {isBan && (
                     <View
                       style={{

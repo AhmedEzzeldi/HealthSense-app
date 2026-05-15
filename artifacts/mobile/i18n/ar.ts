@@ -40,6 +40,17 @@ const ar: Translations = {
       "لا يمكنك استخدام هيلث سينس أثناء الحظر. تواصل مع الدعم إذا كنت تعتقد أن هذا خطأ.",
     replyPlaceholder: "رد…",
     adminReply: "المشرف",
+    warningConsequencesTitle: "ما الذي سيحدث لاحقًا",
+    warningConsequencesBody:
+      "سيتم حظر حسابك إذا تم الإبلاغ عنه مرة أخرى بسبب {{reason}}.",
+    warningThanks: "شكرًا لتعاونك.",
+    flagKind: {
+      safety: "مخالفة سلامة",
+      nsfw_threshold: "محتوى غير لائق",
+      patient_report: "بلاغ من مريض ضدك",
+      doctor_report: "بلاغ من طبيب ضدك",
+      ban_appeal: "مشكلة سابقة متعلقة بالحظر",
+    },
     status: {
       open: "مفتوح",
       warned: "تم التحذير",
