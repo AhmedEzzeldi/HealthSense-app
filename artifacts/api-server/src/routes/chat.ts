@@ -128,10 +128,85 @@ router.get("/sessions/:id/messages", async (req, res) => {
 
 router.post("/sessions/:id/messages", async (req, res) => {
   const { id: sessionId } = req.params;
-  const { userId, userName, content } = req.body || {};
+  const { userId, userName, content, meta: clientMeta } = req.body || {};
   if (!userId || !content || typeof content !== "string") {
     return res.status(400).json({ error: "userId and content required" });
   }
+  // Only accept the `attachment` slice of meta from clients, with strict
+  // shape/size validation so a hostile client cannot persist arbitrary
+  // structured data (or huge dataUrls) into chat_messages.meta.
+  const ALLOWED_ATTACHMENT_MIMES = new Set([
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "image/gif",
+    "application/pdf",
+    "text/plain",
+  ]);
+  const MAX_ATTACHMENT_DATAURL = 2_500_000; // ~2.5MB base64 cap on inlined data
+  const MAX_NAME_LEN = 200;
+
+  function sanitizeAttachment(a: unknown):
+    | {
+        kind: "image" | "pdf" | "file";
+        name: string;
+        mimeType: string;
+        sizeKb: number;
+        pages?: number;
+        dataUrl?: string;
+      }
+    | null {
+    if (!a || typeof a !== "object") return null;
+    const o = a as Record<string, unknown>;
+    const kind =
+      o.kind === "image" || o.kind === "pdf" || o.kind === "file"
+        ? (o.kind as "image" | "pdf" | "file")
+        : null;
+    if (!kind) return null;
+    const name = typeof o.name === "string" ? o.name.slice(0, MAX_NAME_LEN) : null;
+    const mimeType = typeof o.mimeType === "string" ? o.mimeType.slice(0, 100) : null;
+    if (!name || !mimeType) return null;
+    if (!ALLOWED_ATTACHMENT_MIMES.has(mimeType)) return null;
+    const sizeKb =
+      typeof o.sizeKb === "number" && Number.isFinite(o.sizeKb) && o.sizeKb >= 0
+        ? Math.min(Math.round(o.sizeKb), 1024 * 50) // hard cap 50MB-equivalent
+        : 0;
+    const out: {
+      kind: "image" | "pdf" | "file";
+      name: string;
+      mimeType: string;
+      sizeKb: number;
+      pages?: number;
+      dataUrl?: string;
+    } = { kind, name, mimeType, sizeKb };
+    if (
+      kind === "pdf" &&
+      typeof o.pages === "number" &&
+      Number.isFinite(o.pages) &&
+      o.pages >= 0 &&
+      o.pages < 10_000
+    ) {
+      out.pages = Math.round(o.pages);
+    }
+    if (typeof o.dataUrl === "string") {
+      // Only persist data: URIs (no http/file/javascript) and only for images
+      // within the inline cap.
+      if (
+        kind === "image" &&
+        o.dataUrl.startsWith("data:image/") &&
+        o.dataUrl.length <= MAX_ATTACHMENT_DATAURL
+      ) {
+        out.dataUrl = o.dataUrl;
+      }
+    }
+    return out;
+  }
+
+  const safeAttachment =
+    clientMeta && typeof clientMeta === "object"
+      ? sanitizeAttachment((clientMeta as Record<string, unknown>).attachment)
+      : null;
+  const userMeta = safeAttachment ? { attachment: safeAttachment } : null;
 
   const sessionRows = await db
     .select()
@@ -154,7 +229,7 @@ router.post("/sessions/:id/messages", async (req, res) => {
     sessionId,
     role: "user",
     content: trimmed,
-    meta: null,
+    meta: userMeta,
   });
 
   // Safety classification — flags ALL inappropriate categories for admin review

@@ -16,11 +16,25 @@ export interface ChatSession {
   updatedAt: string;
 }
 
+export interface ChatAttachment {
+  kind: "image" | "pdf" | "file";
+  name: string;
+  mimeType: string;
+  sizeKb: number;
+  pages?: number;
+  dataUrl?: string | null;
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant" | "system";
   content: string;
-  meta: { safety?: "suicide" | "nsfw" } | null;
+  meta:
+    | {
+        safety?: "suicide" | "nsfw";
+        attachment?: ChatAttachment | null;
+      }
+    | null;
   createdAt: string;
 }
 
@@ -38,7 +52,11 @@ interface ChatContextValue {
   renameSession: (id: string, title: string) => Promise<void>;
   deleteSession: (id: string) => Promise<void>;
   loadMessages: (sessionId: string) => Promise<ChatMessage[]>;
-  sendMessage: (sessionId: string, content: string) => Promise<SendResult>;
+  sendMessage: (
+    sessionId: string,
+    content: string,
+    options?: { attachment?: ChatAttachment | null },
+  ) => Promise<SendResult>;
 }
 
 const ChatContext = createContext<ChatContextValue | null>(null);
@@ -118,11 +136,18 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   );
 
   const sendMessage = useCallback(
-    async (sessionId: string, content: string): Promise<SendResult> => {
+    async (
+      sessionId: string,
+      content: string,
+      options?: { attachment?: ChatAttachment | null },
+    ): Promise<SendResult> => {
       if (!user) throw new Error("Not authenticated");
+      const meta = options?.attachment
+        ? { attachment: options.attachment }
+        : undefined;
       const res = await api.post<SendResult>(
         `/chat/sessions/${encodeURIComponent(sessionId)}/messages`,
-        { userId: user.id, userName: user.name, content },
+        { userId: user.id, userName: user.name, content, meta },
       );
       // Refresh session list to push the active session to the top
       refreshSessions();

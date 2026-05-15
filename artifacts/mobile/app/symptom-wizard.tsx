@@ -4,8 +4,12 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/services/api";
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
+  Linking,
+  Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,7 +20,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { useHistory } from "@/context/HistoryContext";
-import { useChat, type ChatMessage } from "@/context/ChatContext";
+import { useChat, type ChatAttachment, type ChatMessage } from "@/context/ChatContext";
 import { useSettings } from "@/context/SettingsContext";
 import { useColors } from "@/hooks/useColors";
 import { useToast } from "@/components/Toast";
@@ -111,64 +115,75 @@ export default function SymptomWizardScreen() {
     });
   }
 
-  async function handleAttachFile() {
-    if (attaching || recording) return;
+  // Shared upload pipeline: scan the file via /files/analyze, build a chat
+  // message body (with extracted PDF text or vision description), persist a
+  // viewable attachment chip in meta, and post through the chat pipeline.
+  async function uploadAndSend(opts: {
+    filename: string;
+    mimeType: string;
+    dataUrl: string;
+    sizeBytes: number;
+    sourceLabel?: "picked" | "pasted";
+  }) {
+    const { filename, mimeType, dataUrl, sizeBytes } = opts;
+    const sizeKb = Math.round(sizeBytes / 1024);
+    if (sizeBytes > 5_500_000) {
+      toast.error("File is too large (max ~5 MB)");
+      return;
+    }
+    setAttaching(true);
+    toast.info(`Reading ${filename}…`);
     try {
-      const picked = await DocumentPicker.getDocumentAsync({
-        type: ["image/*", "application/pdf", "text/*"],
-        copyToCacheDirectory: true,
-        multiple: false,
-      });
-      if (picked.canceled || !picked.assets?.[0]) return;
-      const file = picked.assets[0];
-      const sizeKb = Math.round((file.size ?? 0) / 1024);
-      if (file.size && file.size > 5_500_000) {
-        toast.error("File is too large (max ~5 MB)");
-        return;
-      }
-      setAttaching(true);
-      toast.info(`Reading ${file.name}…`);
-      const mime = file.mimeType || (file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "application/octet-stream");
-      const dataUrl = await uriToDataUrl(file.uri, mime);
-
       const analysis = await api.post<{
-        kind: string;
+        kind: "image" | "pdf" | "file" | string;
         filename: string;
         sizeKb: number;
         pages?: number;
         textPreview: string;
         summary: string;
-      }>("/files/analyze", {
-        filename: file.name,
-        mimeType: mime,
-        dataUrl,
-      });
+      }>("/files/analyze", { filename, mimeType, dataUrl });
 
-      // Compose a chat message that the assistant can react to.
+      const isImage = analysis.kind === "image" || mimeType.startsWith("image/");
+      const isPdf = analysis.kind === "pdf" || mimeType === "application/pdf";
+      const sourceVerb = opts.sourceLabel === "pasted" ? "pasted" : "attached";
+
       let messageBody: string;
-      if (analysis.kind === "pdf") {
+      if (isPdf) {
         messageBody =
-          `📎 I attached a PDF: "${analysis.filename}" (${analysis.pages ?? "?"} pages, ${analysis.sizeKb} KB).\n\n` +
+          `📎 I ${sourceVerb} a PDF: "${analysis.filename}" (${analysis.pages ?? "?"} pages, ${analysis.sizeKb} KB).\n\n` +
           `Extracted text:\n${analysis.textPreview}`;
-      } else if (analysis.kind === "image") {
-        messageBody = `📎 I attached an image: "${analysis.filename}" (${analysis.sizeKb} KB). It may show a rash, X-ray, lab report, or skin concern related to my symptoms.`;
+      } else if (isImage) {
+        messageBody =
+          `🖼️ I ${sourceVerb} an image: "${analysis.filename}" (${analysis.sizeKb} KB).\n\n` +
+          `Visual analysis:\n${analysis.textPreview}`;
       } else {
-        messageBody = `📎 I attached a file: "${analysis.filename}" (${analysis.sizeKb} KB).\n\n${analysis.textPreview}`;
+        messageBody = `📎 I ${sourceVerb} a file: "${analysis.filename}" (${analysis.sizeKb} KB).\n\n${analysis.textPreview}`;
       }
 
-      // Send through the chat pipeline so the assistant can respond.
+      // Only inline-persist small images (<= 1.5MB base64) so the viewer has
+      // a thumbnail. PDFs and large files use the extracted text only.
+      const inlineSafe = isImage && dataUrl.length < 2_000_000;
+      const attachment: ChatAttachment = {
+        kind: isImage ? "image" : isPdf ? "pdf" : "file",
+        name: analysis.filename,
+        mimeType,
+        sizeKb: analysis.sizeKb,
+        ...(isPdf && analysis.pages !== undefined ? { pages: analysis.pages } : {}),
+        ...(inlineSafe ? { dataUrl } : {}),
+      };
+
       if (sessionId) {
         const optimistic: ChatMessage = {
           id: `optim-att-${Date.now()}`,
           role: "user",
           content: messageBody,
-          meta: null,
+          meta: { attachment },
           createdAt: new Date().toISOString(),
         };
         setMessages((prev) => [...prev, optimistic]);
         setSending(true);
         try {
-          const res = await sendMessage(sessionId, messageBody);
+          const res = await sendMessage(sessionId, messageBody, { attachment });
           setMessages((prev) =>
             prev
               .filter((m) => m.id !== optimistic.id)
@@ -184,9 +199,11 @@ export default function SymptomWizardScreen() {
         setInput((prev) => (prev ? prev + "\n" : "") + messageBody);
       }
       toast.success(
-        analysis.kind === "pdf"
+        isPdf
           ? `PDF read — ${analysis.pages ?? "?"} pages, ${sizeKb} KB`
-          : `${analysis.filename} attached`,
+          : isImage
+            ? `Image scanned (${sizeKb} KB)`
+            : `${analysis.filename} attached`,
       );
     } catch (e) {
       toast.error(`Could not attach file: ${(e as Error).message}`);
@@ -194,6 +211,71 @@ export default function SymptomWizardScreen() {
       setAttaching(false);
     }
   }
+
+  async function handleAttachFile() {
+    if (attaching || recording) return;
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: ["image/*", "application/pdf", "text/*"],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (picked.canceled || !picked.assets?.[0]) return;
+      const file = picked.assets[0];
+      const mime =
+        file.mimeType ||
+        (file.name.toLowerCase().endsWith(".pdf")
+          ? "application/pdf"
+          : "application/octet-stream");
+      const dataUrl = await uriToDataUrl(file.uri, mime);
+      // Recover real byte length from the base64 payload.
+      const b64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+      const sizeBytes = file.size ?? Math.round((b64.length * 3) / 4);
+      await uploadAndSend({
+        filename: file.name,
+        mimeType: mime,
+        dataUrl,
+        sizeBytes,
+        sourceLabel: "picked",
+      });
+    } catch (e) {
+      toast.error(`Could not attach file: ${(e as Error).message}`);
+    }
+  }
+
+  // ===== Web-only: paste image from clipboard into the chat =====
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    function onPaste(ev: ClipboardEvent) {
+      if (!ev.clipboardData) return;
+      const items = Array.from(ev.clipboardData.items || []);
+      const imgItem = items.find((it) => it.kind === "file" && it.type.startsWith("image/"));
+      if (!imgItem) return;
+      const file = imgItem.getAsFile();
+      if (!file) return;
+      ev.preventDefault();
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result as string;
+        const ext = file.type.split("/")[1] || "png";
+        const filename = file.name && file.name !== "image.png"
+          ? file.name
+          : `pasted-${Date.now()}.${ext}`;
+        void uploadAndSend({
+          filename,
+          mimeType: file.type || "image/png",
+          dataUrl,
+          sizeBytes: file.size,
+          sourceLabel: "pasted",
+        });
+      };
+      reader.onerror = () => toast.error("Could not read pasted image");
+      reader.readAsDataURL(file);
+    }
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId, attaching, recording, sending]);
 
   function startTimer() {
     setRecordSeconds(0);
@@ -249,10 +331,46 @@ export default function SymptomWizardScreen() {
         setRecording(false);
         setRecordSeconds(0);
 
-        const sizeKb = dataUrl ? Math.round((dataUrl.length * 3) / 4 / 1024) : 0;
-        const messageBody =
-          `🎤 Voice note (${durSec}s, ${mime}, ~${sizeKb} KB) — recording captured. ` +
-          `Speech-to-text is not enabled in this build, so please add a short description of what you said.`;
+        if (!dataUrl) {
+          toast.error("Could not capture audio — please try again");
+          return;
+        }
+
+        // Send to server for real speech-to-text via Whisper.
+        setSending(true);
+        const transcribingNotice: ChatMessage = {
+          id: `transcribing-${Date.now()}`,
+          role: "system",
+          content: `Transcribing voice note (${durSec}s)…`,
+          meta: null,
+          createdAt: new Date().toISOString(),
+        };
+        setMessages((prev) => [...prev, transcribingNotice]);
+
+        let transcript = "";
+        try {
+          const r = await api.post<{ text: string }>("/voice/transcribe", {
+            dataUrl,
+            mimeType: mime,
+            durationSec: durSec,
+          });
+          transcript = (r?.text ?? "").trim();
+        } catch (e) {
+          setMessages((prev) => prev.filter((m) => m.id !== transcribingNotice.id));
+          setSending(false);
+          toast.error(`Transcription failed: ${(e as Error).message}`);
+          return;
+        }
+
+        setMessages((prev) => prev.filter((m) => m.id !== transcribingNotice.id));
+
+        if (!transcript) {
+          setSending(false);
+          toast.error("Could not understand the recording — try again in a quieter place");
+          return;
+        }
+
+        const messageBody = `🎤 ${transcript}`;
 
         if (sessionId) {
           const optimistic: ChatMessage = {
@@ -263,7 +381,6 @@ export default function SymptomWizardScreen() {
             createdAt: new Date().toISOString(),
           };
           setMessages((prev) => [...prev, optimistic]);
-          setSending(true);
           try {
             const res = await sendMessage(sessionId, messageBody);
             setMessages((prev) =>
@@ -278,9 +395,10 @@ export default function SymptomWizardScreen() {
             setSending(false);
           }
         } else {
-          setInput((prev) => (prev ? prev + "\n" : "") + messageBody);
+          setInput((prev) => (prev ? prev + "\n" : "") + transcript);
+          setSending(false);
         }
-        toast.success(`Voice note recorded (${durSec}s)`);
+        toast.success(`Transcribed (${durSec}s)`);
       } catch (e) {
         toast.error(`Stop failed: ${(e as Error).message}`);
         setRecording(false);
@@ -751,10 +869,142 @@ export default function SymptomWizardScreen() {
   );
 }
 
+function AttachmentChip({
+  attachment,
+  isUser,
+}: {
+  attachment: ChatAttachment;
+  isUser: boolean;
+}) {
+  const c = useColors();
+  const [open, setOpen] = useState(false);
+  const labelColor = isUser ? c.primaryForeground : c.foreground;
+  const subColor = isUser ? c.primaryForeground + "BB" : c.mutedForeground;
+  const borderColor = isUser ? c.primaryForeground + "55" : c.border;
+
+  if (attachment.kind === "image" && attachment.dataUrl) {
+    return (
+      <>
+        <Pressable
+          onPress={() => setOpen(true)}
+          accessibilityLabel={`Open image ${attachment.name}`}
+          style={{
+            marginBottom: 6,
+            borderRadius: 10,
+            overflow: "hidden",
+            borderWidth: 1,
+            borderColor,
+            maxWidth: 240,
+          }}
+        >
+          <Image
+            source={{ uri: attachment.dataUrl }}
+            style={{ width: 240, height: 180, backgroundColor: "#0001" }}
+            resizeMode="cover"
+          />
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              paddingHorizontal: 8,
+              paddingVertical: 6,
+              backgroundColor: isUser ? c.primaryForeground + "22" : c.muted,
+            }}
+          >
+            <Feather name="image" size={12} color={labelColor} />
+            <Text style={{ flex: 1, fontSize: 11, fontFamily: "Inter_600SemiBold", color: labelColor }} numberOfLines={1}>
+              {attachment.name}
+            </Text>
+            <Text style={{ fontSize: 10, color: subColor }}>{attachment.sizeKb} KB</Text>
+          </View>
+        </Pressable>
+        <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+          <Pressable
+            onPress={() => setOpen(false)}
+            style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.85)", alignItems: "center", justifyContent: "center", padding: 16 }}
+          >
+            <Image
+              source={{ uri: attachment.dataUrl }}
+              style={{ width: "100%", height: "85%" }}
+              resizeMode="contain"
+            />
+            <TouchableOpacity
+              onPress={() => setOpen(false)}
+              style={{ position: "absolute", top: 30, right: 20, padding: 8, backgroundColor: "#fff2", borderRadius: 20 }}
+              accessibilityLabel="Close image preview"
+            >
+              <Feather name="x" size={22} color="#fff" />
+            </TouchableOpacity>
+          </Pressable>
+        </Modal>
+      </>
+    );
+  }
+
+  // PDF or other file: chip with open/download action
+  const icon = attachment.kind === "pdf" ? "file-text" : "paperclip";
+  const subtitle =
+    attachment.kind === "pdf" && attachment.pages !== undefined
+      ? `PDF • ${attachment.pages} page${attachment.pages === 1 ? "" : "s"} • ${attachment.sizeKb} KB`
+      : `${attachment.mimeType || "File"} • ${attachment.sizeKb} KB`;
+
+  const canOpen = !!attachment.dataUrl;
+  return (
+    <Pressable
+      onPress={() => {
+        if (!attachment.dataUrl) return;
+        if (Platform.OS === "web") {
+          window.open(attachment.dataUrl, "_blank");
+        } else {
+          Linking.openURL(attachment.dataUrl).catch(() => {});
+        }
+      }}
+      accessibilityLabel={`Open ${attachment.name}`}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        paddingHorizontal: 10,
+        paddingVertical: 8,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor,
+        backgroundColor: isUser ? c.primaryForeground + "1A" : c.muted,
+        marginBottom: 6,
+        maxWidth: 260,
+      }}
+    >
+      <View
+        style={{
+          width: 32,
+          height: 32,
+          borderRadius: 8,
+          backgroundColor: isUser ? c.primaryForeground + "33" : c.background,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Feather name={icon} size={16} color={labelColor} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: labelColor }} numberOfLines={1}>
+          {attachment.name}
+        </Text>
+        <Text style={{ fontSize: 10, color: subColor }} numberOfLines={1}>
+          {subtitle}
+        </Text>
+      </View>
+      {canOpen && <Feather name="external-link" size={14} color={subColor} />}
+    </Pressable>
+  );
+}
+
 function MessageBubble({ message }: { message: ChatMessage }) {
   const c = useColors();
   const isUser = message.role === "user";
   const safety = message.meta?.safety;
+  const attachment = message.meta?.attachment ?? null;
   const accent =
     safety === "suicide"
       ? c.destructive
@@ -800,6 +1050,7 @@ function MessageBubble({ message }: { message: ChatMessage }) {
             </Text>
           </View>
         )}
+        {attachment && <AttachmentChip attachment={attachment} isUser={isUser} />}
         <Text
           style={[
             styles.bubbleText,

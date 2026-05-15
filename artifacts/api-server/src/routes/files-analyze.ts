@@ -1,6 +1,22 @@
 import { Router, type IRouter } from "express";
+import OpenAI from "openai";
 
 const router: IRouter = Router();
+
+const openai = new OpenAI({
+  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+});
+
+const VISION_PROMPT =
+  "You are a medical screening assistant. The image was uploaded by a patient " +
+  "as part of a symptom description. Describe what you see and any visible " +
+  "medical clues — skin condition (rash, lesion, swelling, color, distribution), " +
+  "wound, X-ray / scan finding, lab report values, prescription text, body part " +
+  "appearance, or visible symptoms. Be specific and concise (3–6 sentences). " +
+  "If the image does not appear to be medically relevant, say so plainly. " +
+  "Never give a definitive diagnosis — describe findings and suggest what they " +
+  "might indicate.";
 
 interface AnalyzeBody {
   filename?: string;
@@ -24,14 +40,33 @@ function summarizeText(text: string): string {
   return cleaned.length > 1200 ? cleaned.slice(0, 1200) + "…" : cleaned;
 }
 
+const ALLOWED_MIMES = new Set([
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "text/plain",
+]);
+const MAX_FILE_BYTES = 6_000_000; // 6MB hard cap
+
 router.post("/analyze", async (req, res) => {
   const { filename, mimeType, dataUrl } = (req.body || {}) as AnalyzeBody;
   if (!dataUrl || !mimeType || !filename) {
     return res.status(400).json({ error: "filename, mimeType and dataUrl are required" });
   }
+  if (!ALLOWED_MIMES.has(mimeType)) {
+    return res.status(415).json({ error: `Unsupported file type: ${mimeType}` });
+  }
+  if (typeof filename !== "string" || filename.length > 200) {
+    return res.status(400).json({ error: "Invalid filename" });
+  }
   const buf = decodeBase64(dataUrl);
   if (!buf) {
     return res.status(400).json({ error: "Invalid base64 dataUrl" });
+  }
+  if (buf.length > MAX_FILE_BYTES) {
+    return res.status(413).json({ error: "File too large (max 6 MB)" });
   }
   const sizeKb = Math.round(buf.length / 1024);
 
@@ -55,12 +90,34 @@ router.post("/analyze", async (req, res) => {
     }
 
     if (mimeType.startsWith("image/")) {
+      let visionText = "";
+      try {
+        const resp = await openai.chat.completions.create({
+          model: "gpt-5.4",
+          max_completion_tokens: 600,
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "text", text: VISION_PROMPT },
+                { type: "image_url", image_url: { url: dataUrl } },
+              ],
+            },
+          ],
+        });
+        visionText = (resp.choices[0]?.message?.content ?? "").trim();
+      } catch (err) {
+        req.log.error({ err }, "vision analysis failed");
+        visionText = "";
+      }
+      const fallback = `Image "${filename}" (${sizeKb} KB, ${mimeType}). The patient attached this image alongside their symptoms.`;
+      const description = visionText || fallback;
       return res.json({
         kind: "image",
         filename,
         sizeKb,
-        textPreview: "",
-        summary: `Image attached: ${filename} (${sizeKb} KB, ${mimeType}). Please describe what it shows so the AI can use it as additional context.`,
+        textPreview: description,
+        summary: `Image "${filename}" — visual analysis: ${description}`,
       });
     }
 
