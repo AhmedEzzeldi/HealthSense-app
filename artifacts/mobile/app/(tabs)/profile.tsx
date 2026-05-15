@@ -331,14 +331,18 @@ export default function ProfileScreen() {
       </Section>
 
       <Section title={t("profile.accessibility")}>
-        <ToggleRow
-          icon="volume-2"
-          label={t("profile.screenReader")}
-          sub={t("profile.screenReaderHint")}
-          value={settings.screenReaderEnabled}
-          onChange={(v) => update({ screenReaderEnabled: v })}
-        />
-        <View style={[styles.divider, { backgroundColor: c.border }]} />
+        {user.role !== "admin" && (
+          <>
+            <ToggleRow
+              icon="volume-2"
+              label={t("profile.screenReader")}
+              sub={t("profile.screenReaderHint")}
+              value={settings.screenReaderEnabled}
+              onChange={(v) => update({ screenReaderEnabled: v })}
+            />
+            <View style={[styles.divider, { backgroundColor: c.border }]} />
+          </>
+        )}
         <TouchableOpacity
           style={[styles.consentRow, { flexDirection: isRTLLanguage(settings.language) ? "row-reverse" : "row" }]}
           onPress={() => update({ hasCompletedTour: false })}
@@ -592,10 +596,7 @@ function ToggleRow({
         onValueChange={onChange}
         trackColor={{ false: c.border, true: c.primary + "80" }}
         thumbColor={value ? c.primary : c.mutedForeground}
-        style={[
-          styles.consentSwitch,
-          { direction: isRTL ? "rtl" : "ltr" },
-        ]}
+        style={styles.consentSwitch}
       />
     </View>
   );

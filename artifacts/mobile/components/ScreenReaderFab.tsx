@@ -5,6 +5,7 @@ import React, { useEffect, useState } from "react";
 import { Keyboard, Platform, StyleSheet, TouchableOpacity, View } from "react-native";
 import { useSettings } from "@/context/SettingsContext";
 import { isRTLLanguage } from "@/i18n";
+import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "react-i18next";
 import { useColors } from "@/hooks/useColors";
 import { useToast } from "@/components/Toast";
@@ -62,6 +63,7 @@ export function ScreenReaderFab() {
   const c = useColors();
   const toast = useToast();
   const { text } = useScreenReaderContext();
+  const { user } = useAuth();
   const pathname = usePathname();
   const [speaking, setSpeaking] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
@@ -118,6 +120,12 @@ export function ScreenReaderFab() {
       Speech.stop();
     };
   }, []);
+
+  // Hide entirely for admin users — they don't need an audio summary, they
+  // already know the dashboard layout.
+  if (user?.role === "admin") {
+    return null;
+  }
 
   // Hide on auth pages — no useful content to read on a sign-in form, and
   // it would clash with the keyboard.
