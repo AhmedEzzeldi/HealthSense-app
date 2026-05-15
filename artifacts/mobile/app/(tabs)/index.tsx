@@ -2,6 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React from "react";
 import {
+  I18nManager,
   ScrollView,
   StyleSheet,
   Text,
@@ -87,7 +88,7 @@ export default function HomeScreen() {
             accessibilityRole="button"
           >
             <View style={styles.checkCardContent}>
-              <View>
+              <View style={styles.checkCardTextWrap}>
                 <Text style={styles.checkCardTitle}>{t("home.myAppointments")}</Text>
                 <Text style={styles.checkCardSub}>
                   {t("home.myAppointmentsSub")}
@@ -104,14 +105,18 @@ export default function HomeScreen() {
             activeOpacity={0.9}
           >
             <View style={styles.checkCardContent}>
-              <View>
+              <View style={styles.checkCardTextWrap}>
                 <Text style={styles.checkCardTitle}>{t("home.checkSymptoms")}</Text>
                 <Text style={styles.checkCardSub}>
                   {t("home.checkSymptomsSub")}
                 </Text>
               </View>
               <View style={styles.checkCardIcon}>
-                <Feather name="chevron-right" size={24} color="#fff" />
+                <Feather
+                  name={I18nManager.isRTL ? "chevron-left" : "chevron-right"}
+                  size={24}
+                  color="#fff"
+                />
               </View>
             </View>
             <View style={styles.checkCardBadge}>
@@ -134,7 +139,7 @@ export default function HomeScreen() {
               >
                 <View style={styles.recentCardLeft}>
                   <Feather name="file-text" size={20} color={c.primary} />
-                  <View style={{ flex: 1 }}>
+                  <View style={styles.checkCardTextWrap}>
                     <Text style={[styles.recentDisease, { color: c.foreground }]}>
                       {recentRecord.results[0]?.disease}
                     </Text>
@@ -147,7 +152,11 @@ export default function HomeScreen() {
                     </Text>
                   </View>
                 </View>
-                <Feather name="chevron-right" size={18} color={c.mutedForeground} />
+                <Feather
+                  name={I18nManager.isRTL ? "chevron-left" : "chevron-right"}
+                  size={18}
+                  color={c.mutedForeground}
+                />
               </TouchableOpacity>
             </View>
           )}
@@ -193,7 +202,7 @@ export default function HomeScreen() {
           activeOpacity={0.9}
         >
           <View style={styles.checkCardContent}>
-            <View>
+            <View style={styles.checkCardTextWrap}>
               <Text style={styles.checkCardTitle}>{t("home.adminDashboard")}</Text>
               <Text style={styles.checkCardSub}>
                 {t("home.adminDashboardSub")}
@@ -286,6 +295,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 12,
+  },
+  checkCardTextWrap: {
+    flex: 1,
+    minWidth: 0,
   },
   checkCardTitle: {
     color: "#fff",
@@ -293,7 +307,7 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_700Bold",
     marginBottom: 4,
   },
-  checkCardSub: { color: "rgba(255,255,255,0.8)", fontSize: 13, fontFamily: "Inter_400Regular", maxWidth: 220 },
+  checkCardSub: { color: "rgba(255,255,255,0.8)", fontSize: 13, fontFamily: "Inter_400Regular" },
   checkCardIcon: {
     width: 44,
     height: 44,
@@ -301,6 +315,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.2)",
     alignItems: "center",
     justifyContent: "center",
+    flexShrink: 0,
   },
   checkCardBadge: {
     flexDirection: "row",
