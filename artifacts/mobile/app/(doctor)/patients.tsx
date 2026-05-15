@@ -106,7 +106,7 @@ export default function DoctorPatientsScreen() {
             <View style={styles.empty}>
               <Feather name="users" size={42} color={c.border} />
               <Text style={[styles.emptyText, { color: c.mutedForeground }]}>
-                No patients yet.
+                {t("doctor.noPatients")}
               </Text>
             </View>
           }

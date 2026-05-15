@@ -2,7 +2,6 @@ import { Feather } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React from "react";
 import {
-  I18nManager,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,6 +9,7 @@ import {
   View,
   Platform,
 } from "react-native";
+import { isRTLLanguage } from "@/i18n";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useReadable } from "@/context/ScreenReaderContext";
@@ -113,7 +113,7 @@ export default function HomeScreen() {
               </View>
               <View style={styles.checkCardIcon}>
                 <Feather
-                  name={I18nManager.isRTL ? "chevron-left" : "chevron-right"}
+                  name={isRTLLanguage(settings.language) ? "chevron-left" : "chevron-right"}
                   size={24}
                   color="#fff"
                 />
@@ -153,7 +153,7 @@ export default function HomeScreen() {
                   </View>
                 </View>
                 <Feather
-                  name={I18nManager.isRTL ? "chevron-left" : "chevron-right"}
+                  name={isRTLLanguage(settings.language) ? "chevron-left" : "chevron-right"}
                   size={18}
                   color={c.mutedForeground}
                 />

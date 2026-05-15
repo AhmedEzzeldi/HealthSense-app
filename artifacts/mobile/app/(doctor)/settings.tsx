@@ -56,7 +56,7 @@ export default function DoctorSettingsScreen() {
         <Text style={[styles.subhead, { color: c.foreground }]}>{user?.name}</Text>
         <Text style={[styles.meta, { color: c.mutedForeground }]}>{user?.email}</Text>
         <View style={[styles.roleBadge, { backgroundColor: c.secondary + "20" }]}>
-          <Text style={[styles.roleText, { color: c.secondary }]}>Doctor</Text>
+          <Text style={[styles.roleText, { color: c.secondary }]}>{t("doctor.roleBadge")}</Text>
         </View>
       </View>
 
@@ -83,7 +83,7 @@ export default function DoctorSettingsScreen() {
                     { color: active ? c.primaryForeground : c.foreground },
                   ]}
                 >
-                  {l.labelNative}
+                  {t(`languages.${l.code}`)}
                 </Text>
               </TouchableOpacity>
             );

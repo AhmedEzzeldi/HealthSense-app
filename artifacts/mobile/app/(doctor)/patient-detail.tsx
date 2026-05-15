@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import i18n from "@/i18n";
 import { useTranslation } from "react-i18next";
 import { api } from "@/services/api";
 import { useColors } from "@/hooks/useColors";
@@ -50,7 +51,9 @@ function escapeHtml(s: string): string {
     .replace(/"/g, "&quot;");
 }
 
-function buildHtml(patient: PatientUser, records: HistoryRecord[]): string {
+type TFn = (key: string, opts?: Record<string, unknown>) => string;
+
+function buildHtml(patient: PatientUser, records: HistoryRecord[], t: TFn, isRTL: boolean): string {
   const rows = records
     .map((r) => {
       const top = r.results[0];
@@ -67,9 +70,9 @@ function buildHtml(patient: PatientUser, records: HistoryRecord[]): string {
             <div><strong>${new Date(r.createdAt).toLocaleString()}</strong></div>
             <div class="urg ${top?.urgencyLevel || ""}">${escapeHtml(top?.urgencyLevel || "")}</div>
           </div>
-          <div class="sym"><em>Symptoms:</em> ${symptomList}</div>
+          <div class="sym"><em>${escapeHtml(t("doctor.reportSymptomsLabel"))}</em> ${symptomList}</div>
           <table>
-            <thead><tr><th>Disease</th><th>Confidence</th><th>Urgency</th></tr></thead>
+            <thead><tr><th>${escapeHtml(t("doctor.reportColDisease"))}</th><th>${escapeHtml(t("doctor.reportColConfidence"))}</th><th>${escapeHtml(t("doctor.reportColUrgency"))}</th></tr></thead>
             <tbody>${resultRows}</tbody>
           </table>
         </div>`;
@@ -78,7 +81,8 @@ function buildHtml(patient: PatientUser, records: HistoryRecord[]): string {
   const dob = patient.dateOfBirth
     ? new Date(patient.dateOfBirth).toLocaleDateString()
     : "—";
-  return `<!doctype html><html><head><meta charset="utf-8"><title>HealthSense Report — ${escapeHtml(patient.name)}</title>
+  const dir = isRTL ? "rtl" : "ltr";
+  return `<!doctype html><html dir="${dir}"><head><meta charset="utf-8"><title>${escapeHtml(t("doctor.reportTitle", { name: patient.name }))}</title>
   <style>
     body { font-family: -apple-system, Segoe UI, Roboto, sans-serif; padding: 24px; color: #0f172a; }
     h1 { color: #0077CC; margin: 0 0 4px; }
@@ -92,20 +96,20 @@ function buildHtml(patient: PatientUser, records: HistoryRecord[]): string {
     .urg.urgent { background: #fee2e2; color: #991b1b; }
     .sym { font-size: 12px; color: #475569; margin-bottom: 8px; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { border-bottom: 1px solid #e2e8f0; padding: 6px 8px; text-align: left; }
+    th, td { border-bottom: 1px solid #e2e8f0; padding: 6px 8px; text-align: ${isRTL ? "right" : "left"}; }
   </style>
   </head><body>
-    <h1>HealthSense — Patient History Report</h1>
-    <div class="sub">Generated ${new Date().toLocaleString()}</div>
+    <h1>${escapeHtml(t("doctor.reportHeading"))}</h1>
+    <div class="sub">${escapeHtml(t("doctor.reportGenerated", { when: new Date().toLocaleString() }))}</div>
     <div class="card">
-      <div><strong>Name:</strong> ${escapeHtml(patient.name)}</div>
-      <div><strong>Email:</strong> ${escapeHtml(patient.email)}</div>
-      <div><strong>Phone:</strong> ${escapeHtml(patient.phone || "—")}</div>
-      <div><strong>Date of birth:</strong> ${dob}</div>
-      <div><strong>Gender:</strong> ${escapeHtml(patient.gender || "—")}</div>
+      <div><strong>${escapeHtml(t("doctor.reportName"))}</strong> ${escapeHtml(patient.name)}</div>
+      <div><strong>${escapeHtml(t("doctor.reportEmail"))}</strong> ${escapeHtml(patient.email)}</div>
+      <div><strong>${escapeHtml(t("doctor.reportPhone"))}</strong> ${escapeHtml(patient.phone || "—")}</div>
+      <div><strong>${escapeHtml(t("doctor.reportDob"))}</strong> ${dob}</div>
+      <div><strong>${escapeHtml(t("doctor.reportGender"))}</strong> ${escapeHtml(patient.gender || "—")}</div>
     </div>
-    <h2>Diagnosis history (${records.length})</h2>
-    ${records.length === 0 ? "<div>No diagnoses recorded.</div>" : rows}
+    <h2>${escapeHtml(t("doctor.reportHistory", { count: records.length }))}</h2>
+    ${records.length === 0 ? `<div>${escapeHtml(t("doctor.reportNoDiagnoses"))}</div>` : rows}
   </body></html>`;
 }
 
@@ -132,18 +136,18 @@ export default function PatientDetailScreen() {
         setPatient(res.patient);
         setRecords(res.records);
       } catch (e) {
-        toast.error("Could not load patient");
+        toast.error(t("doctor.couldNotLoadPatient"));
       } finally {
         setLoading(false);
       }
     })();
-  }, [params.patientId, toast]);
+  }, [params.patientId, toast, t]);
 
   async function exportPdf() {
     if (!patient) return;
     setPrinting(true);
     try {
-      const html = buildHtml(patient, records);
+      const html = buildHtml(patient, records, t, i18n.dir() === "rtl");
       if (Platform.OS === "web") {
         const w = window.open("", "_blank");
         if (w) {
@@ -156,7 +160,7 @@ export default function PatientDetailScreen() {
         if (await Sharing.isAvailableAsync()) {
           await Sharing.shareAsync(uri, { mimeType: "application/pdf" });
         } else {
-          toast.success("PDF saved: " + uri);
+          toast.success(t("doctor.pdfSaved", { uri }));
         }
       }
     } catch (e) {
@@ -205,7 +209,7 @@ export default function PatientDetailScreen() {
           )}
           {patient.dateOfBirth && (
             <Text style={[styles.meta, { color: c.mutedForeground }]}>
-              DOB: {new Date(patient.dateOfBirth).toLocaleDateString()}
+              {t("doctor.dobLabel", { date: new Date(patient.dateOfBirth).toLocaleDateString() })}
             </Text>
           )}
         </View>
@@ -222,7 +226,7 @@ export default function PatientDetailScreen() {
 
         {records.length === 0 ? (
           <Text style={[styles.empty, { color: c.mutedForeground }]}>
-            No diagnoses on record.
+            {t("doctor.noDiagnoses")}
           </Text>
         ) : (
           records.map((r) => {

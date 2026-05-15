@@ -151,14 +151,17 @@ export default function AdminScreen() {
   const unresolvedFlagCount = flags.filter((f) => !f.resolved).length;
 
   const tabs: { key: Tab; label: string; icon: keyof typeof Feather.glyphMap }[] = [
-    { key: "dashboard", label: "Dashboard", icon: "grid" },
-    { key: "users", label: "Users", icon: "users" },
-    { key: "diseases", label: "Taxonomy", icon: "book" },
-    { key: "models", label: "Models", icon: "cpu" },
-    { key: "audit", label: "Audit", icon: "shield" },
+    { key: "dashboard", label: tt("admin.tabDashboard"), icon: "grid" },
+    { key: "users", label: tt("admin.tabUsers"), icon: "users" },
+    { key: "diseases", label: tt("admin.tabTaxonomy"), icon: "book" },
+    { key: "models", label: tt("admin.tabModels"), icon: "cpu" },
+    { key: "audit", label: tt("admin.tabAudit"), icon: "shield" },
     {
       key: "flags",
-      label: unresolvedFlagCount > 0 ? `Flags (${unresolvedFlagCount})` : "Flags",
+      label:
+        unresolvedFlagCount > 0
+          ? tt("admin.tabFlagsCount", { count: unresolvedFlagCount })
+          : tt("admin.tabFlags"),
       icon: "alert-octagon",
     },
   ];
@@ -199,7 +202,7 @@ export default function AdminScreen() {
           },
         ]}
       >
-        <Text style={[styles.headerTitle, { color: c.foreground }]}>Admin Panel</Text>
+        <Text style={[styles.headerTitle, { color: c.foreground }]}>{tt("admin.panelTitle")}</Text>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -282,12 +285,13 @@ function FlagsTab({
   onResolve: (id: string) => void;
 }) {
   const c = useColors();
+  const { t } = useTranslation();
   if (flags.length === 0) {
     return (
       <View style={{ paddingVertical: 30, alignItems: "center" }}>
         <Feather name="shield" size={32} color={c.mutedForeground} />
         <Text style={{ color: c.mutedForeground, marginTop: 8 }}>
-          No flagged content yet.
+          {t("admin.noFlaggedContent")}
         </Text>
       </View>
     );
@@ -337,7 +341,7 @@ function FlagsTab({
           </View>
           {f.userId && (
             <Text style={{ color: c.mutedForeground, fontSize: 11, marginBottom: 4 }}>
-              user: {f.userId}
+              {t("admin.flagUserPrefix", { id: f.userId })}
             </Text>
           )}
           {f.text && (
@@ -362,7 +366,7 @@ function FlagsTab({
               }}
             >
               <Text style={{ color: "#fff", fontSize: 12, fontWeight: "600" }}>
-                Mark resolved
+                {t("admin.markResolved")}
               </Text>
             </TouchableOpacity>
           )}
@@ -380,20 +384,21 @@ function DashboardTab({
   recent: AuditLog[];
 }) {
   const c = useColors();
+  const { t } = useTranslation();
   if (!stats) {
     return (
       <View style={{ paddingVertical: 30, alignItems: "center" }}>
-        <Text style={{ color: c.mutedForeground }}>No data</Text>
+        <Text style={{ color: c.mutedForeground }}>{t("admin.noData")}</Text>
       </View>
     );
   }
   const acc = stats.activeModel ? Number(stats.activeModel.accuracy) : 0;
   const cards = [
-    { label: "Total Users", value: String(stats.totalUsers), icon: "users" as const, color: c.primary },
-    { label: "Active Users", value: String(stats.activeUsers), icon: "user-check" as const, color: c.success },
-    { label: "Total Analyses", value: String(stats.totalAnalyses), icon: "file-text" as const, color: c.secondary },
+    { label: t("admin.totalUsers"), value: String(stats.totalUsers), icon: "users" as const, color: c.primary },
+    { label: t("admin.activeUsers"), value: String(stats.activeUsers), icon: "user-check" as const, color: c.success },
+    { label: t("admin.totalAnalyses"), value: String(stats.totalAnalyses), icon: "file-text" as const, color: c.secondary },
     {
-      label: "Model Accuracy",
+      label: t("admin.modelAccuracy"),
       value: acc ? `${acc.toFixed(1)}%` : "—",
       icon: "trending-up" as const,
       color: "#8B5CF6",
@@ -416,21 +421,21 @@ function DashboardTab({
         <View style={styles.modelRow}>
           <Feather name="cpu" size={18} color={c.primary} />
           <Text style={[styles.modelTitle, { color: c.foreground }]}>
-            Active Model: {stats.activeModel?.version ?? "None"}
+            {t("admin.activeModelLabel", { version: stats.activeModel?.version ?? t("admin.modelNone") })}
           </Text>
         </View>
         <Text style={[styles.modelSub, { color: c.mutedForeground }]}>
           {stats.activeModel?.datasetSize
-            ? `${Number(stats.activeModel.datasetSize).toLocaleString()} samples`
+            ? t("admin.modelSamples", { count: Number(stats.activeModel.datasetSize).toLocaleString() })
             : "—"}{" "}
-          · {acc ? `${acc.toFixed(1)}% accuracy` : "—"} ·{" "}
-          {stats.diseaseCount} diseases · {stats.symptomCount} symptoms
+          · {acc ? t("admin.modelAccuracyValue", { value: acc.toFixed(1) }) : "—"} ·{" "}
+          {t("admin.diseasesCount", { count: stats.diseaseCount })} · {t("admin.symptomsCount", { count: stats.symptomCount })}
         </Text>
       </View>
-      <Text style={[styles.subSectionTitle, { color: c.foreground }]}>Recent Activity</Text>
+      <Text style={[styles.subSectionTitle, { color: c.foreground }]}>{t("admin.recentActivity")}</Text>
       {recent.length === 0 && (
         <Text style={{ color: c.mutedForeground, textAlign: "center", paddingVertical: 12 }}>
-          No recent activity.
+          {t("admin.noRecentActivity")}
         </Text>
       )}
       {recent.map((log) => (
@@ -439,7 +444,7 @@ function DashboardTab({
           <View style={{ flex: 1 }}>
             <Text style={[styles.auditAction, { color: c.foreground }]}>{log.action}</Text>
             <Text style={[styles.auditMeta, { color: c.mutedForeground }]}>
-              {log.userName ?? "system"} · {fmtDateTime(log.createdAt)}
+              {log.userName ?? t("admin.systemActor")} · {fmtDateTime(log.createdAt)}
             </Text>
           </View>
         </View>
@@ -460,6 +465,7 @@ function UsersTab({
   onChanged: () => Promise<void>;
 }) {
   const c = useColors();
+  const { t } = useTranslation();
   const confirm = useConfirm();
   const toast = useToast();
   const { user: currentUser } = useAuth();
@@ -467,9 +473,11 @@ function UsersTab({
   async function toggleStatus(u: AdminUser) {
     const willDeactivate = u.status === "active";
     const ok = await confirm({
-      title: willDeactivate ? "Deactivate User" : "Reactivate User",
-      message: `${willDeactivate ? "Deactivate" : "Reactivate"} ${u.name}? This will be recorded in the audit log.`,
-      confirmText: willDeactivate ? "Deactivate" : "Reactivate",
+      title: willDeactivate ? t("admin.deactivateUserTitle") : t("admin.reactivateUserTitle"),
+      message: willDeactivate
+        ? t("admin.deactivateUserMsg", { name: u.name })
+        : t("admin.reactivateUserMsg", { name: u.name }),
+      confirmText: willDeactivate ? t("admin.deactivate") : t("admin.reactivate"),
       destructive: willDeactivate,
     });
     if (!ok) return;
@@ -479,7 +487,10 @@ function UsersTab({
         actorId: currentUser?.id,
         actorName: currentUser?.name,
       });
-      toast.show(willDeactivate ? "User deactivated" : "User reactivated", "success");
+      toast.show(
+        willDeactivate ? t("admin.userDeactivated") : t("admin.userReactivated"),
+        "success",
+      );
       await onChanged();
     } catch (e) {
       toast.show((e as Error).message, "error");
@@ -488,17 +499,17 @@ function UsersTab({
 
   async function deleteUser(u: AdminUser) {
     if (u.id === currentUser?.id) {
-      toast.show("You cannot delete your own account.", "warning");
+      toast.show(t("admin.cantDeleteSelf"), "warning");
       return;
     }
     if (u.role === "admin") {
-      toast.show("Admin accounts cannot be deleted from this panel.", "warning");
+      toast.show(t("admin.cantDeleteAdmin"), "warning");
       return;
     }
     const ok = await confirm({
-      title: "Delete User",
-      message: `Permanently delete ${u.name} (${u.email}) and all of their analyses? This cannot be undone.`,
-      confirmText: "Delete",
+      title: t("admin.deleteUserTitle"),
+      message: t("admin.deleteUserMsg", { name: u.name, email: u.email }),
+      confirmText: t("common.delete"),
       destructive: true,
     });
     if (!ok) return;
@@ -507,7 +518,7 @@ function UsersTab({
         actorId: currentUser?.id,
         actorName: currentUser?.name,
       });
-      toast.show("User deleted", "success");
+      toast.show(t("admin.userDeleted"), "success");
       await onChanged();
     } catch (e) {
       toast.show((e as Error).message, "error");
@@ -520,7 +531,7 @@ function UsersTab({
         <Feather name="search" size={16} color={c.mutedForeground} />
         <TextInput
           style={[styles.searchInput, { color: c.foreground }]}
-          placeholder="Search users..."
+          placeholder={t("admin.searchUsers")}
           placeholderTextColor={c.mutedForeground}
           value={search}
           onChangeText={onSearch}
@@ -528,7 +539,7 @@ function UsersTab({
       </View>
       {users.length === 0 && (
         <Text style={{ color: c.mutedForeground, textAlign: "center", paddingVertical: 20 }}>
-          No users match your search.
+          {t("admin.noUsersMatch")}
         </Text>
       )}
       {users.map((u) => (
@@ -545,7 +556,7 @@ function UsersTab({
             <Text style={[styles.userName, { color: c.foreground }]}>{u.name}</Text>
             <Text style={[styles.userEmail, { color: c.mutedForeground }]}>{u.email}</Text>
             <Text style={[styles.userMeta, { color: c.mutedForeground }]}>
-              {u.role} · Joined {fmtDate(u.createdAt)}
+              {u.role} · {t("admin.joined", { date: fmtDate(u.createdAt) })}
             </Text>
           </View>
           <View style={{ alignItems: "flex-end", gap: 6 }}>
@@ -565,7 +576,7 @@ function UsersTab({
                   { color: u.status === "active" ? c.success : c.destructive },
                 ]}
               >
-                {u.status === "active" ? "Active" : "Inactive"}
+                {u.status === "active" ? t("admin.statusActive") : t("admin.statusInactive")}
               </Text>
             </TouchableOpacity>
             {u.role !== "admin" && u.id !== currentUser?.id && (
@@ -592,7 +603,7 @@ function UsersTab({
                     color: c.destructive,
                   }}
                 >
-                  Delete
+                  {t("common.delete")}
                 </Text>
               </TouchableOpacity>
             )}
@@ -613,6 +624,7 @@ function TaxonomyTab({
   onChanged: () => Promise<void>;
 }) {
   const c = useColors();
+  const { t } = useTranslation();
   const confirm = useConfirm();
   const toast = useToast();
   const { user: currentUser } = useAuth();
@@ -622,12 +634,12 @@ function TaxonomyTab({
 
   const items = tab === "diseases" ? diseases : symptoms;
   const endpoint = tab === "diseases" ? "diseases" : "symptoms";
-  const singular = tab === "diseases" ? "disease" : "symptom";
+  const isDiseases = tab === "diseases";
 
   async function handleAdd() {
     const name = newName.trim();
     if (!name) {
-      toast.show(`Enter a ${singular} name`, "warning");
+      toast.show(isDiseases ? t("admin.enterDiseaseName") : t("admin.enterSymptomName"), "warning");
       return;
     }
     try {
@@ -636,7 +648,7 @@ function TaxonomyTab({
         actorId: currentUser?.id,
         actorName: currentUser?.name,
       });
-      toast.show(`${singular[0].toUpperCase() + singular.slice(1)} added`, "success");
+      toast.show(isDiseases ? t("admin.diseaseAdded") : t("admin.symptomAdded"), "success");
       setNewName("");
       setAdding(false);
       await onChanged();
@@ -647,9 +659,9 @@ function TaxonomyTab({
 
   async function handleDelete(item: Disease | Symptom) {
     const ok = await confirm({
-      title: "Confirm Delete",
-      message: `Delete "${item.name}"? This action will be logged in the audit trail.`,
-      confirmText: "Delete",
+      title: t("admin.confirmDeleteTitle"),
+      message: t("admin.confirmDeleteMsg", { name: item.name }),
+      confirmText: t("common.delete"),
       destructive: true,
     });
     if (!ok) return;
@@ -658,7 +670,7 @@ function TaxonomyTab({
         actorId: currentUser?.id,
         actorName: currentUser?.name,
       });
-      toast.show("Deleted", "success");
+      toast.show(t("admin.deleted"), "success");
       await onChanged();
     } catch (e) {
       toast.show((e as Error).message, "error");
@@ -668,14 +680,14 @@ function TaxonomyTab({
   return (
     <View style={{ gap: 12 }}>
       <View style={[styles.subTabs, { borderColor: c.border }]}>
-        {(["diseases", "symptoms"] as const).map((t) => (
+        {(["diseases", "symptoms"] as const).map((k) => (
           <TouchableOpacity
-            key={t}
-            style={[styles.subTab, tab === t && { backgroundColor: c.primary }]}
-            onPress={() => setTab(t)}
+            key={k}
+            style={[styles.subTab, tab === k && { backgroundColor: c.primary }]}
+            onPress={() => setTab(k)}
           >
-            <Text style={[styles.subTabText, { color: tab === t ? "#fff" : c.mutedForeground }]}>
-              {t === "diseases" ? "Diseases" : "Symptoms"}
+            <Text style={[styles.subTabText, { color: tab === k ? "#fff" : c.mutedForeground }]}>
+              {k === "diseases" ? t("admin.diseases") : t("admin.symptoms")}
             </Text>
           </TouchableOpacity>
         ))}
@@ -685,7 +697,7 @@ function TaxonomyTab({
         <View style={[styles.addRow, { backgroundColor: c.card, borderColor: c.border }]}>
           <TextInput
             style={[styles.addInput, { color: c.foreground }]}
-            placeholder={`New ${singular} name`}
+            placeholder={isDiseases ? t("admin.newDiseasePh") : t("admin.newSymptomPh")}
             placeholderTextColor={c.mutedForeground}
             value={newName}
             onChangeText={setNewName}
@@ -710,13 +722,13 @@ function TaxonomyTab({
           onPress={() => setAdding(true)}
         >
           <Feather name="plus" size={16} color="#fff" />
-          <Text style={styles.addBtnText}>Add {tab === "diseases" ? "Disease" : "Symptom"}</Text>
+          <Text style={styles.addBtnText}>{isDiseases ? t("admin.addDisease") : t("admin.addSymptom")}</Text>
         </TouchableOpacity>
       )}
 
       {items.length === 0 && (
         <Text style={{ color: c.mutedForeground, textAlign: "center", paddingVertical: 20 }}>
-          No entries yet.
+          {t("admin.noEntries")}
         </Text>
       )}
       {items.map((item) => (
@@ -744,15 +756,16 @@ function ModelsTab({
   onChanged: () => Promise<void>;
 }) {
   const c = useColors();
+  const { t } = useTranslation();
   const confirm = useConfirm();
   const toast = useToast();
   const { user: currentUser } = useAuth();
 
   async function handleActivate(m: MlModel) {
     const ok = await confirm({
-      title: "Activate Model",
-      message: `Switch to model ${m.version}? This will affect all future predictions.`,
-      confirmText: "Activate",
+      title: t("admin.activateModelTitle"),
+      message: t("admin.activateModelMsg", { version: m.version }),
+      confirmText: t("admin.activate"),
     });
     if (!ok) return;
     try {
@@ -760,7 +773,7 @@ function ModelsTab({
         actorId: currentUser?.id,
         actorName: currentUser?.name,
       });
-      toast.show(`Model ${m.version} activated`, "success");
+      toast.show(t("admin.modelActivated", { version: m.version }), "success");
       await onChanged();
     } catch (e) {
       toast.show((e as Error).message, "error");
@@ -771,7 +784,7 @@ function ModelsTab({
     <View style={{ gap: 12 }}>
       {models.length === 0 && (
         <Text style={{ color: c.mutedForeground, textAlign: "center", paddingVertical: 20 }}>
-          No models registered.
+          {t("admin.noModels")}
         </Text>
       )}
       {models.map((m) => (
@@ -788,7 +801,7 @@ function ModelsTab({
               <Text style={[styles.modelTag, { color: c.foreground }]}>{m.version}</Text>
               {m.status === "active" && (
                 <View style={[styles.activeBadge, { backgroundColor: c.success + "20" }]}>
-                  <Text style={[styles.activeBadgeText, { color: c.success }]}>Active</Text>
+                  <Text style={[styles.activeBadgeText, { color: c.success }]}>{t("admin.badgeActive")}</Text>
                 </View>
               )}
             </View>
@@ -797,18 +810,18 @@ function ModelsTab({
                 style={[styles.activateBtn, { borderColor: c.primary }]}
                 onPress={() => handleActivate(m)}
               >
-                <Text style={[styles.activateBtnText, { color: c.primary }]}>Activate</Text>
+                <Text style={[styles.activateBtnText, { color: c.primary }]}>{t("admin.activate")}</Text>
               </TouchableOpacity>
             )}
           </View>
           <View style={styles.modelMeta}>
             <MetaRow
               icon="database"
-              label="Dataset"
-              value={`${Number(m.datasetSize).toLocaleString()} samples`}
+              label={t("admin.metaDataset")}
+              value={t("admin.modelSamples", { count: Number(m.datasetSize).toLocaleString() })}
             />
-            <MetaRow icon="trending-up" label="Accuracy" value={`${Number(m.accuracy).toFixed(1)}%`} />
-            <MetaRow icon="calendar" label="Released" value={fmtDate(m.releasedAt)} />
+            <MetaRow icon="trending-up" label={t("admin.metaAccuracy")} value={`${Number(m.accuracy).toFixed(1)}%`} />
+            <MetaRow icon="calendar" label={t("admin.metaReleased")} value={fmtDate(m.releasedAt)} />
           </View>
         </View>
       ))}
@@ -845,6 +858,7 @@ function AuditTab({
   onFilter: (s: string) => void;
 }) {
   const c = useColors();
+  const { t } = useTranslation();
   const dotColor = (action: string) => {
     if (action.includes("USER")) return c.warning;
     if (action.includes("MODEL")) return c.success;
@@ -859,7 +873,7 @@ function AuditTab({
         <Feather name="filter" size={16} color={c.mutedForeground} />
         <TextInput
           style={[styles.searchInput, { color: c.foreground }]}
-          placeholder="Filter by action, actor, or target..."
+          placeholder={t("admin.filterAuditPh")}
           placeholderTextColor={c.mutedForeground}
           value={filter}
           onChangeText={onFilter}
@@ -867,7 +881,7 @@ function AuditTab({
       </View>
       {logs.length === 0 && (
         <Text style={{ color: c.mutedForeground, textAlign: "center", paddingVertical: 20 }}>
-          No audit entries yet.
+          {t("admin.noAuditEntries")}
         </Text>
       )}
       {logs.map((log) => (
@@ -877,7 +891,7 @@ function AuditTab({
             <Text style={[styles.auditAction, { color: c.foreground }]}>{log.action}</Text>
             <Text style={[styles.auditTarget, { color: c.mutedForeground }]}>{log.target}</Text>
             <Text style={[styles.auditMeta, { color: c.mutedForeground }]}>
-              {log.userName ?? "system"} · {fmtDateTime(log.createdAt)}
+              {log.userName ?? t("admin.systemActor")} · {fmtDateTime(log.createdAt)}
             </Text>
           </View>
         </View>

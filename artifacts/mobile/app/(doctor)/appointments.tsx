@@ -49,12 +49,12 @@ export default function DoctorAppointmentsScreen() {
         );
         setList(res.appointments);
       } catch (e) {
-        toast.error("Could not load appointments");
+        toast.error(t("doctor.couldNotLoadAppointments"));
       } finally {
         setLoading(false);
       }
     })();
-  }, [user, toast]);
+  }, [user, toast, t]);
 
   return (
     <View style={[styles.flex, { backgroundColor: c.background }]}>
@@ -97,7 +97,7 @@ export default function DoctorAppointmentsScreen() {
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.name, { color: c.foreground }]} numberOfLines={1}>
-                      {item.patient?.name || "Patient"}
+                      {item.patient?.name || t("doctor.patientFallback")}
                     </Text>
                     <Text style={[styles.meta, { color: c.mutedForeground }]}>
                       {dt.toLocaleString()}

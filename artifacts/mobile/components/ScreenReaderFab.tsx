@@ -2,7 +2,9 @@ import { Feather } from "@expo/vector-icons";
 import * as Speech from "expo-speech";
 import { usePathname } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { I18nManager, Keyboard, Platform, StyleSheet, TouchableOpacity, View } from "react-native";
+import { Keyboard, Platform, StyleSheet, TouchableOpacity, View } from "react-native";
+import { useSettings } from "@/context/SettingsContext";
+import { isRTLLanguage } from "@/i18n";
 import { useTranslation } from "react-i18next";
 import { useColors } from "@/hooks/useColors";
 import { useToast } from "@/components/Toast";
@@ -164,7 +166,8 @@ export function ScreenReaderFab() {
     });
   };
 
-  const isRTL = I18nManager.isRTL;
+  const { settings } = useSettings();
+  const isRTL = isRTLLanguage(settings.language);
   return (
     <View
       pointerEvents="box-none"

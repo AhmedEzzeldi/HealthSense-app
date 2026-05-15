@@ -20,7 +20,7 @@ import { useSettings } from "@/context/SettingsContext";
 import { useToast } from "@/components/Toast";
 import { useColors } from "@/hooks/useColors";
 import { confirm } from "@/utils/confirm";
-import { SUPPORTED_LANGUAGES } from "@/i18n";
+import { SUPPORTED_LANGUAGES, isRTLLanguage } from "@/i18n";
 import {
   ensureNotificationPermission,
   getNativePushToken,
@@ -322,7 +322,7 @@ export default function ProfileScreen() {
                     { color: active ? c.primaryForeground : c.foreground },
                   ]}
                 >
-                  {l.labelNative}
+                  {t(`languages.${l.code}`)}
                 </Text>
               </TouchableOpacity>
             );
@@ -540,7 +540,8 @@ function ToggleRow({
   onChange: (val: boolean) => void;
 }) {
   const c = useColors();
-  const isRTL = I18nManager.isRTL;
+  const { settings } = useSettings();
+  const isRTL = isRTLLanguage(settings.language);
   const align = isRTL ? "right" : "left";
   const dir = isRTL ? "rtl" : "ltr";
   return (

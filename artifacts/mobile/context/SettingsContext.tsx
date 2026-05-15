@@ -221,22 +221,12 @@ async function applyLanguage(
     const wantRTL = isRTLLanguage(lang);
     if (Platform.OS === "web") {
       if (typeof document !== "undefined") {
-        const currentDir = document.documentElement.dir || "ltr";
         const nextDir = wantRTL ? "rtl" : "ltr";
         document.documentElement.lang = lang;
         document.documentElement.dir = nextDir;
         // On web, the global `dir` flips immediately and React re-renders
-        // with the new translations. We only force a hard reload if the
-        // direction actually changed AND the caller asked for it — that
-        // ensures every cached layout calc (flexbox, sticky headers, etc.)
-        // is recomputed cleanly under the new direction.
-        if (
-          opts.reloadIfRTLChange &&
-          currentDir !== nextDir &&
-          typeof window !== "undefined"
-        ) {
-          window.location.reload();
-        }
+        // with the new translations — no full page reload needed. Avoiding
+        // `window.location.reload()` keeps language switching instant.
       }
     } else if (I18nManager.isRTL !== wantRTL) {
       I18nManager.allowRTL(wantRTL);
