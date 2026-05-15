@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
+import { useReadable } from "@/context/ScreenReaderContext";
 import { useAuth } from "@/context/AuthContext";
 import { useHistory, type HistoryRecord } from "@/context/HistoryContext";
 import { useSettings } from "@/context/SettingsContext";
@@ -27,6 +28,7 @@ export default function HistoryScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
+  useReadable(t("a11y.historySummary"));
   const { user } = useAuth();
   const { records, deleteRecord, clearHistory } = useHistory();
   const { settings } = useSettings();

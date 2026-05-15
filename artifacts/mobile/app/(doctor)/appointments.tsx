@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
+import { useReadable } from "@/context/ScreenReaderContext";
 import { api } from "@/services/api";
 import { useAuth } from "@/context/AuthContext";
 import { useColors } from "@/hooks/useColors";
@@ -30,6 +31,7 @@ interface DocAppointment {
 export default function DoctorAppointmentsScreen() {
   const c = useColors();
   const { t } = useTranslation();
+  useReadable(t("a11y.doctorAppointmentsSummary"));
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const { user } = useAuth();

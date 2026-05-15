@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
+import { useReadable } from "@/context/ScreenReaderContext";
 import QRCode from "react-native-qrcode-svg";
 import { api } from "@/services/api";
 import { useAuth } from "@/context/AuthContext";
@@ -37,6 +38,7 @@ interface Appointment {
 export default function AppointmentsScreen() {
   const c = useColors();
   const { t, i18n } = useTranslation();
+  useReadable(t("a11y.appointmentsSummary"));
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const { user } = useAuth();

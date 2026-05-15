@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
+import { useReadable } from "@/context/ScreenReaderContext";
 import { api } from "@/services/api";
 import { useColors } from "@/hooks/useColors";
 import { useToast } from "@/components/Toast";
@@ -75,6 +76,7 @@ export default function HospitalsScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
+  useReadable(t("a11y.hospitalsSummary"));
   const toast = useToast();
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;
   const { psych } = useLocalSearchParams<{ psych?: string }>();

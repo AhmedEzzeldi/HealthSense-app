@@ -514,6 +514,34 @@ const en = {
     description:
       "Bring these to your appointment to help your doctor diagnose faster.",
   },
+  a11y: {
+    readPage: "Read this page aloud",
+    stopReading: "Stop reading",
+    readPageHint: "Plays a spoken summary of what's on this screen.",
+    readNothing: "There is no content to read on this screen.",
+    homeSummary:
+      "Home screen. Welcome to HealthSense. Quick actions: start a new symptom check, view your appointments, browse history, or find nearby hospitals.",
+    profileSummary:
+      "Profile screen. Manage your account information, language, accessibility, notifications, appearance, and privacy preferences.",
+    historySummary:
+      "History screen. Review your past symptom analyses. You can open any record for details or delete it.",
+    chatsSummary:
+      "Chats screen. Continue a previous symptom conversation or start a new one.",
+    hospitalsSummary:
+      "Hospitals screen. Browse nearby hospitals. You can search, filter by city or rating, and tap a hospital to see its clinics.",
+    appointmentsSummary:
+      "Appointments screen. Review your upcoming and past clinic appointments.",
+    symptomWizardSummary:
+      "Symptom check screen. Describe your symptoms in your own words and the assistant will analyse them.",
+    adminSummary:
+      "Administrator dashboard. Manage users, taxonomy, model versions, and view audit logs.",
+    doctorAppointmentsSummary:
+      "Doctor appointments screen. Review and manage your patients' appointments.",
+    doctorPatientsSummary:
+      "Doctor patients screen. Browse your patient list and open patient histories.",
+    doctorSettingsSummary:
+      "Doctor settings screen. Manage your professional profile and preferences.",
+  },
 };
 
 export default en;

@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
+import { useReadable } from "@/context/ScreenReaderContext";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
 import { useColors } from "@/hooks/useColors";
@@ -21,6 +22,7 @@ import { SUPPORTED_LANGUAGES } from "@/i18n";
 export default function DoctorSettingsScreen() {
   const c = useColors();
   const { t } = useTranslation();
+  useReadable(t("a11y.doctorSettingsSummary"));
   const insets = useSafeAreaInsets();
   const { user, logout } = useAuth();
   const { settings, update } = useSettings();

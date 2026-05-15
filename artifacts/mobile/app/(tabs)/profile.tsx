@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
+import { useReadable } from "@/context/ScreenReaderContext";
 import { useAuth, type User } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
 import { useToast } from "@/components/Toast";
@@ -29,6 +30,7 @@ export default function ProfileScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
+  useReadable(t("a11y.profileSummary"));
   const { user, logout, updateProfile } = useAuth();
   const { settings, update } = useSettings();
   const toast = useToast();

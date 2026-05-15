@@ -12,6 +12,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
+import { useReadable } from "@/context/ScreenReaderContext";
 import { useColors } from "@/hooks/useColors";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { useToast } from "@/components/Toast";
@@ -92,6 +94,8 @@ function fmtDateTime(iso: string) {
 }
 
 export default function AdminScreen() {
+  const { t: tt } = useTranslation();
+  useReadable(tt("a11y.adminSummary"));
   const c = useColors();
   const insets = useSafeAreaInsets();
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;

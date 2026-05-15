@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
+import { useReadable } from "@/context/ScreenReaderContext";
 import { api } from "@/services/api";
 import { useAuth } from "@/context/AuthContext";
 import { useColors } from "@/hooks/useColors";
@@ -26,6 +27,7 @@ interface DocAppointment {
 export default function DoctorPatientsScreen() {
   const c = useColors();
   const { t } = useTranslation();
+  useReadable(t("a11y.doctorPatientsSummary"));
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;

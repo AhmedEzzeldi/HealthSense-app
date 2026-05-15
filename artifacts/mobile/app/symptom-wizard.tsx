@@ -2,6 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useReadable } from "@/context/ScreenReaderContext";
 import { api } from "@/services/api";
 import {
   ActivityIndicator,
@@ -40,6 +41,8 @@ import {
 import { notifyAnalysisComplete } from "@/services/notificationService";
 
 export default function SymptomWizardScreen() {
+  const { t: _ttSummary } = useTranslation();
+  useReadable(_ttSummary("a11y.symptomWizardSummary"));
   const c = useColors();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();

@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
+import { useReadable } from "@/context/ScreenReaderContext";
 import { useChat } from "@/context/ChatContext";
 import { useColors } from "@/hooks/useColors";
 import { useToast } from "@/components/Toast";
@@ -20,6 +21,7 @@ export default function ChatsScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const { t, i18n } = useTranslation();
+  useReadable(t("a11y.chatsSummary"));
   const toast = useToast();
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;
   const { sessions, refreshSessions, deleteSession, createSession } = useChat();
