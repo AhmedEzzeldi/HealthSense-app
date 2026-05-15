@@ -590,7 +590,10 @@ function ToggleRow({
         onValueChange={onChange}
         trackColor={{ false: c.border, true: c.primary + "80" }}
         thumbColor={value ? c.primary : c.mutedForeground}
-        style={[styles.consentSwitch, isRTL && { direction: "rtl" }]}
+        style={[
+          styles.consentSwitch,
+          isRTL && Platform.OS === "web" ? { transform: [{ scaleX: -1 }] } : null,
+        ]}
       />
     </View>
   );
