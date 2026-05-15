@@ -89,6 +89,12 @@ interface SettingsContextValue {
   scale: number;
   fonts: typeof FONT_FAMILY_MAP[FontFamilyPref];
   isLoaded: boolean;
+  // True once we've finished fetching this user's server-side
+  // preferences (or confirmed there's no logged-in user). Components
+  // that depend on per-user flags such as `hasCompletedTour` should
+  // wait for this before rendering, otherwise they flash with the
+  // module-level DEFAULTS while the request is in flight.
+  prefsHydrated: boolean;
 }
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
@@ -98,6 +104,11 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const [settings, setSettings] = useState<SettingsState>(DEFAULTS);
   const [isLoaded, setIsLoaded] = useState(false);
+  // userId whose server-side preferences are currently reflected in
+  // `settings`. While this is null the values may still be the static
+  // DEFAULTS (e.g. `hasCompletedTour: false`), so guards against
+  // flashing first-run UI key off this rather than `settings` itself.
+  const [hydratedForUser, setHydratedForUser] = useState<string | null>(null);
   const [systemScheme, setSystemScheme] = useState<ColorScheme>(
     (Appearance.getColorScheme() as ColorScheme) || "light",
   );
@@ -128,19 +139,29 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     })();
   }, []);
 
-  // When user logs in, sync from server
+  // When user logs in, sync from server. We always flip `hydratedForUser`
+  // when the request settles (success OR failure) so dependent UI like
+  // the welcome tour stops waiting indefinitely on network errors. On
+  // logout we clear the marker so the next login re-hydrates cleanly.
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setHydratedForUser(null);
+      return;
+    }
+    const targetId = user.id;
+    setHydratedForUser(null);
     (async () => {
       try {
         const res = await api.get<{ preferences: SettingsState }>(
-          `/preferences/${encodeURIComponent(user.id)}`,
+          `/preferences/${encodeURIComponent(targetId)}`,
         );
         const merged = { ...DEFAULTS, ...res.preferences };
         setSettings(merged);
         await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
       } catch (e) {
         console.warn("[settings] server fetch failed", (e as Error).message);
+      } finally {
+        setHydratedForUser(targetId);
       }
     })();
   }, [user]);
@@ -178,6 +199,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const scale = FONT_SIZE_SCALE[settings.fontSize];
   const fonts = FONT_FAMILY_MAP[settings.fontFamily];
 
+  const prefsHydrated = !user || hydratedForUser === user.id;
+
   const value = useMemo(
     () => ({
       settings,
@@ -187,8 +210,9 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       scale,
       fonts,
       isLoaded,
+      prefsHydrated,
     }),
-    [settings, update, scheme, palette, scale, fonts, isLoaded],
+    [settings, update, scheme, palette, scale, fonts, isLoaded, prefsHydrated],
   );
 
   return (

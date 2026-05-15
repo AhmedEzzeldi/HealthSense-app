@@ -10,12 +10,17 @@ export function WelcomeTour() {
   const c = useColors();
   const { t } = useTranslation();
   const { user } = useAuth();
-  const { settings, update } = useSettings();
+  const { settings, update, prefsHydrated } = useSettings();
   const [step, setStep] = useState(0);
 
+  // Only render the tour once we've actually loaded this user's
+  // server-side preferences. Without this guard, returning users see
+  // the modal flash on for one frame (DEFAULTS.hasCompletedTour ===
+  // false) and then disappear when the real `true` value arrives.
   const visible =
     !!user &&
     (user.role === "patient" || user.role === "doctor") &&
+    prefsHydrated &&
     settings.hasCompletedTour === false;
 
   if (!visible) return null;
