@@ -2,7 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import * as Speech from "expo-speech";
 import { usePathname } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { I18nManager, Platform, StyleSheet, TouchableOpacity, View } from "react-native";
+import { I18nManager, Keyboard, Platform, StyleSheet, TouchableOpacity, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useColors } from "@/hooks/useColors";
 import { useToast } from "@/components/Toast";
@@ -62,6 +62,46 @@ export function ScreenReaderFab() {
   const { text } = useScreenReaderContext();
   const pathname = usePathname();
   const [speaking, setSpeaking] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  // Hide the FAB whenever a text input is focused so it doesn't sit on top
+  // of the chat composer (or any other keyboard-driven screen) and block
+  // typing. On web we listen for focus/blur on input/textarea elements
+  // since there's no native Keyboard event.
+  useEffect(() => {
+    if (Platform.OS === "web") {
+      if (typeof document === "undefined") return;
+      const isEditable = (el: EventTarget | null): boolean => {
+        if (!el || !(el instanceof HTMLElement)) return false;
+        const tag = el.tagName;
+        return (
+          tag === "INPUT" ||
+          tag === "TEXTAREA" ||
+          el.isContentEditable === true
+        );
+      };
+      const onFocusIn = (e: FocusEvent) => {
+        if (isEditable(e.target)) setKeyboardVisible(true);
+      };
+      const onFocusOut = (e: FocusEvent) => {
+        if (isEditable(e.target)) setKeyboardVisible(false);
+      };
+      document.addEventListener("focusin", onFocusIn);
+      document.addEventListener("focusout", onFocusOut);
+      return () => {
+        document.removeEventListener("focusin", onFocusIn);
+        document.removeEventListener("focusout", onFocusOut);
+      };
+    }
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const showSub = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   // Stop any narration when the route changes (so leftover speech doesn't
   // trail into the next screen).
@@ -80,6 +120,12 @@ export function ScreenReaderFab() {
   // Hide on auth pages — no useful content to read on a sign-in form, and
   // it would clash with the keyboard.
   if (pathname?.startsWith("/(auth)") || pathname === "/login" || pathname === "/register" || pathname === "/forgot-password") {
+    return null;
+  }
+
+  // Get out of the way while the user is typing (chat composer, search
+  // boxes, profile fields, etc.).
+  if (keyboardVisible) {
     return null;
   }
 
