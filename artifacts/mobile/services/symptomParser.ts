@@ -72,11 +72,14 @@ const SINGLE_WORD_INDEX: KeywordEntry[] = KEYWORD_INDEX.filter(
   (e) => !e.keyword.includes(" "),
 );
 
+// Tightened fuzzy matching to avoid false positives like a random word
+// being matched as a symptom. Patients explicitly typing the symptom (or an
+// obvious 1-letter typo) will still match; unrelated everyday words won't.
 const fuseSingleWord = new Fuse(SINGLE_WORD_INDEX, {
   keys: ["keyword"],
-  threshold: 0.45,
+  threshold: 0.2,
   distance: 100,
-  minMatchCharLength: 4,
+  minMatchCharLength: 5,
   ignoreLocation: true,
   includeScore: true,
 });
@@ -104,25 +107,47 @@ function tokenize(text: string): string[] {
  *   1. Direct substring match against the multi-word keyword index (highest precision)
  *   2. Fuzzy match (Levenshtein-based via Fuse) on each single word for spelling tolerance
  */
-export function parseSymptoms(text: string): string[] {
-  const lower = text.toLowerCase();
-  const found = new Set<string>();
+// Lines that are auto-generated placeholders for an uploaded file. These
+// describe a document, not a complaint, and must NEVER be parsed for
+// symptoms — patients sharing an X-ray must not have "back pain" inferred
+// from the word "x-ray". The chat assistant gets the medical content of
+// the file via a separate hidden context channel.
+//
+// Note: 🎤 (voice transcripts) is intentionally excluded from this list.
+// The text after the 🎤 prefix is the patient's own spoken words and IS a
+// real complaint that should be parsed for symptoms.
+const ATTACHMENT_PLACEHOLDER_RE = /^\s*(?:📎|🖼️|📄)/;
+const VOICE_PREFIX_RE = /^\s*🎤\s*/;
+
+function parseLine(line: string, found: Set<string>): void {
+  const stripped = line.replace(VOICE_PREFIX_RE, "").trim();
+  if (!stripped) return;
+  const lower = stripped.toLowerCase();
 
   // Pass 1 — exact substring match (catches multi-word phrases reliably)
   for (const { symptom, keyword } of KEYWORD_INDEX) {
     if (lower.includes(keyword)) found.add(symptom);
   }
 
-  // Pass 2 — fuzzy single-word match for misspellings
-  const tokens = tokenize(text);
-  for (const token of tokens) {
-    if (token.length < 4) continue;
+  // Pass 2 — fuzzy single-word match for misspellings (tight threshold).
+  for (const token of tokenize(stripped)) {
+    if (token.length < 5) continue;
     const results = fuseSingleWord.search(token, { limit: 1 });
-    if (results.length > 0 && (results[0].score ?? 1) <= 0.45) {
+    if (results.length > 0 && (results[0].score ?? 1) <= 0.2) {
       found.add(results[0].item.symptom);
     }
   }
+}
 
+export function parseSymptoms(text: string): string[] {
+  const found = new Set<string>();
+  // Process line-by-line so a single attachment placeholder doesn't
+  // suppress legitimate symptoms typed on a following line, and a typed
+  // prefix doesn't expose a placeholder line to the parser.
+  for (const rawLine of text.split(/\r?\n/)) {
+    if (ATTACHMENT_PLACEHOLDER_RE.test(rawLine)) continue;
+    parseLine(rawLine, found);
+  }
   return Array.from(found);
 }
 

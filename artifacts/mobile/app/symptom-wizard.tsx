@@ -60,6 +60,12 @@ export default function SymptomWizardScreen() {
   const [recording, setRecording] = useState(false);
   const [attaching, setAttaching] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
+  // Symptoms the patient has explicitly dismissed from the tracker chip.
+  // Lets them wipe stale entries (e.g. legacy false positives) without
+  // restarting the conversation.
+  const [dismissedSymptoms, setDismissedSymptoms] = useState<Set<string>>(
+    () => new Set(),
+  );
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   // Web recorder refs (MediaRecorder + stream) — kept out of state to avoid re-renders.
   const webRecorderRef = useRef<{
@@ -464,15 +470,20 @@ export default function SymptomWizardScreen() {
     }
   }
 
-  // Local symptom tracker (used when running structured analysis)
+  // Local symptom tracker (used when running structured analysis).
+  // Only scans real patient text — `parseSymptoms` already skips attachment
+  // placeholder lines (📎/🖼️/📄). Anything the patient has dismissed via
+  // the Clear button is filtered out.
   const collectedSymptoms = useMemo(() => {
     const set = new Set<string>();
     for (const m of messages) {
       if (m.role !== "user") continue;
-      for (const s of parseSymptoms(m.content)) set.add(s);
+      for (const s of parseSymptoms(m.content)) {
+        if (!dismissedSymptoms.has(s)) set.add(s);
+      }
     }
     return Array.from(set);
-  }, [messages]);
+  }, [messages, dismissedSymptoms]);
 
   const duration = useMemo(() => {
     for (const m of messages) {
@@ -712,6 +723,17 @@ export default function SymptomWizardScreen() {
             </Text>{" "}
             {collectedSymptoms.join(", ")}
           </Text>
+          <TouchableOpacity
+            onPress={() =>
+              setDismissedSymptoms(
+                (prev) => new Set([...prev, ...collectedSymptoms]),
+              )
+            }
+            accessibilityLabel="Clear tracked symptoms"
+            hitSlop={8}
+          >
+            <Feather name="x-circle" size={16} color={c.mutedForeground} />
+          </TouchableOpacity>
         </View>
       )}
 

@@ -375,7 +375,17 @@ router.post("/sessions/:id/messages", async (req, res) => {
   const patientUtterances = recentMessages
     .filter((m) => m.role === "user")
     .map((m) => m.content)
-    .filter((c) => !c.startsWith("📎") && !c.startsWith("🖼️"))
+    // Strip lines that are pure attachment placeholders (📎/🖼️/📄). 🎤
+    // is intentionally kept — those lines contain the patient's actual
+    // spoken words after the prefix.
+    .map((c) =>
+      c
+        .split(/\r?\n/)
+        .filter((line) => !/^\s*(?:📎|🖼️|📄)/.test(line))
+        .join("\n")
+        .trim(),
+    )
+    .filter((c) => c.length > 0)
     .join(" || ");
 
   const contextPreamble = `Patient name: ${patientName}.
@@ -395,7 +405,7 @@ The ONLY symptoms you may acknowledge are those that appear verbatim (or as obvi
   const lastUserMsg = [...recentMessages].reverse().find((m) => m.role === "user");
   const lastIsAttachmentOnly =
     !!lastUserMsg &&
-    /^(?:📎|🖼️)/.test(lastUserMsg.content.trim()) &&
+    /^\s*(?:📎|🖼️|📄)/.test(lastUserMsg.content) &&
     lastUserMsg.content.length < 200;
   const turnInstruction = lastIsAttachmentOnly
     ? `\n\n==== CURRENT TURN INSTRUCTION ====
