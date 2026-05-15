@@ -39,7 +39,15 @@ interface BookedSlot {
 }
 
 const DAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
-const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DAY_LABEL_KEYS = [
+  "clinics.daySun",
+  "clinics.dayMon",
+  "clinics.dayTue",
+  "clinics.dayWed",
+  "clinics.dayThu",
+  "clinics.dayFri",
+  "clinics.daySat",
+] as const;
 
 function generateSlots(
   schedule: Clinic["schedule"],
@@ -93,7 +101,7 @@ export default function ClinicBookScreen() {
         setClinic(cRes.clinic);
         setBooked(bRes.booked);
       } catch (e) {
-        toast.error("Could not load clinic");
+        toast.error(t("clinics.loadFailed"));
       } finally {
         setLoading(false);
       }
@@ -201,7 +209,7 @@ export default function ClinicBookScreen() {
             <View style={[styles.pill, { backgroundColor: c.primary + "15" }]}>
               <Feather name="dollar-sign" size={11} color={c.primary} />
               <Text style={[styles.pillText, { color: c.primary }]}>
-                {clinic.fee} EGP
+                {clinic.fee} {t("hospitals.egp")}
               </Text>
             </View>
             <View style={[styles.pill, { backgroundColor: c.muted }]}>
@@ -244,7 +252,7 @@ export default function ClinicBookScreen() {
                     { color: active ? c.primaryForeground : c.mutedForeground },
                   ]}
                 >
-                  {DAY_LABELS[d.getUTCDay()]}
+                  {t(DAY_LABEL_KEYS[d.getUTCDay()]!)}
                 </Text>
                 <Text
                   style={[
@@ -262,7 +270,7 @@ export default function ClinicBookScreen() {
         <Text style={[styles.subhead, { color: c.foreground }]}>{t("clinics.pickTime")}</Text>
         {slots.length === 0 ? (
           <Text style={[styles.empty, { color: c.mutedForeground }]}>
-            Closed on this day.
+            {t("clinics.closedDay")}
           </Text>
         ) : (
           <View style={styles.slotsGrid}>

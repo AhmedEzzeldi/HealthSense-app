@@ -13,27 +13,30 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "@/context/AuthContext";
 import { useHistory, type HistoryRecord } from "@/context/HistoryContext";
+import { useSettings } from "@/context/SettingsContext";
 import { ConfidenceBadge } from "@/components/ConfidenceBadge";
 import { useColors } from "@/hooks/useColors";
 import { confirm } from "@/utils/confirm";
 
-const RANGES = [
-  { id: "all", label: "All" },
-  { id: "7d", label: "Last 7 days" },
-  { id: "30d", label: "Last 30 days" },
-  { id: "90d", label: "Last 90 days" },
-  { id: "custom", label: "Custom range" },
-] as const;
-
-type RangeId = typeof RANGES[number]["id"];
+type RangeId = "all" | "7d" | "30d" | "90d" | "custom";
 
 export default function HistoryScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const { user } = useAuth();
   const { records, deleteRecord, clearHistory } = useHistory();
+  const { settings } = useSettings();
+  const RANGES: { id: RangeId; label: string }[] = [
+    { id: "all", label: t("history.rangeAll") },
+    { id: "7d", label: t("history.range7") },
+    { id: "30d", label: t("history.range30") },
+    { id: "90d", label: t("history.range90") },
+    { id: "custom", label: t("history.rangeCustom") },
+  ];
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;
   const [range, setRange] = useState<RangeId>("all");
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -75,9 +78,9 @@ export default function HistoryScreen() {
 
   async function confirmDelete(id: string) {
     const ok = await confirm({
-      title: "Delete Record",
-      message: "Are you sure you want to delete this record?",
-      confirmText: "Delete",
+      title: t("history.deleteRecord"),
+      message: t("history.deleteRecordMsg"),
+      confirmText: t("common.delete"),
       destructive: true,
       icon: "trash-2",
     });
@@ -86,9 +89,9 @@ export default function HistoryScreen() {
 
   async function confirmClearAll() {
     const ok = await confirm({
-      title: "Clear History",
-      message: "This will delete all your history. This cannot be undone.",
-      confirmText: "Clear All",
+      title: t("history.clearHistory"),
+      message: t("history.clearHistoryMsg"),
+      confirmText: t("history.clearAll"),
       destructive: true,
       icon: "trash-2",
     });
@@ -102,9 +105,9 @@ export default function HistoryScreen() {
   };
 
   const urgencyLabels: Record<string, string> = {
-    monitor: "Monitor",
-    advice: "Seek Advice",
-    urgent: "Urgent",
+    monitor: t("history.monitor"),
+    advice: t("history.seekAdvice"),
+    urgent: t("history.urgent"),
   };
 
   function renderItem({ item }: { item: HistoryRecord }) {
@@ -130,7 +133,7 @@ export default function HistoryScreen() {
             style={[styles.diseaseText, { color: c.foreground }]}
             numberOfLines={1}
           >
-            {topResult?.disease || "Unknown"}
+            {topResult?.disease || t("common.unknown")}
           </Text>
           <TouchableOpacity
             onPress={() => confirmDelete(item.id)}
@@ -147,7 +150,7 @@ export default function HistoryScreen() {
               style={[styles.cardMeta, { color: c.mutedForeground }]}
               numberOfLines={1}
             >
-              {new Date(item.createdAt).toLocaleDateString("en-US", {
+              {new Date(item.createdAt).toLocaleDateString(settings.language === "ar" ? "ar-EG" : "en-US", {
                 weekday: "short",
                 month: "short",
                 day: "numeric",
@@ -161,8 +164,7 @@ export default function HistoryScreen() {
               style={[styles.cardMeta, { color: c.mutedForeground }]}
               numberOfLines={1}
             >
-              {item.symptoms.length} symptom
-              {item.symptoms.length !== 1 ? "s" : ""} reported
+              {t("results.symptomsReported", { count: item.symptoms.length })}
             </Text>
           </View>
         </View>
@@ -193,8 +195,8 @@ export default function HistoryScreen() {
     range === "custom"
       ? customFrom || customTo
         ? `${customFrom || "…"} → ${customTo || "…"}`
-        : "Custom range"
-      : RANGES.find((r) => r.id === range)?.label || "All";
+        : t("history.rangeCustom")
+      : RANGES.find((r) => r.id === range)?.label || t("history.rangeAll");
 
   return (
     <View style={[styles.flex, { backgroundColor: c.background }]}>
@@ -210,12 +212,12 @@ export default function HistoryScreen() {
         ]}
       >
         <Text style={[styles.headerTitle, { color: c.foreground }]}>
-          History
+          {t("history.title")}
         </Text>
         {myRecords.length > 0 && (
           <TouchableOpacity onPress={confirmClearAll}>
             <Text style={[styles.clearText, { color: c.destructive }]}>
-              Clear All
+              {t("history.clearAll")}
             </Text>
           </TouchableOpacity>
         )}
@@ -239,7 +241,7 @@ export default function HistoryScreen() {
           <Feather name="chevron-down" size={14} color={c.mutedForeground} />
         </TouchableOpacity>
         <Text style={[styles.countLabel, { color: c.mutedForeground }]}>
-          {filteredRecords.length} of {myRecords.length}
+          {filteredRecords.length} {t("common.of")} {myRecords.length}
         </Text>
       </View>
 
@@ -257,12 +259,12 @@ export default function HistoryScreen() {
           <View style={styles.emptyState}>
             <Feather name="clock" size={48} color={c.border} />
             <Text style={[styles.emptyTitle, { color: c.foreground }]}>
-              {myRecords.length === 0 ? "No History Yet" : "No Records in Range"}
+              {myRecords.length === 0 ? t("history.noHistory") : t("history.noRecordsInRange")}
             </Text>
             <Text style={[styles.emptySub, { color: c.mutedForeground }]}>
               {myRecords.length === 0
-                ? "Your symptom analyses will appear here after your first check."
-                : "Try widening your date filter to see more records."}
+                ? t("history.noHistorySub")
+                : t("history.widenFilter")}
             </Text>
             {myRecords.length === 0 && (
               <TouchableOpacity
@@ -272,7 +274,7 @@ export default function HistoryScreen() {
                 <Text
                   style={[styles.emptyBtnText, { color: c.primaryForeground }]}
                 >
-                  Start Symptom Check
+                  {t("history.startCheck")}
                 </Text>
               </TouchableOpacity>
             )}
@@ -298,7 +300,7 @@ export default function HistoryScreen() {
             onPress={(e) => e.stopPropagation()}
           >
             <Text style={[styles.modalTitle, { color: c.foreground }]}>
-              Filter by Date
+              {t("history.filterByDate")}
             </Text>
             {RANGES.map((r) => {
               const active = range === r.id;
@@ -333,7 +335,7 @@ export default function HistoryScreen() {
                 <Text
                   style={[styles.customLabel, { color: c.mutedForeground }]}
                 >
-                  From (YYYY-MM-DD)
+                  {t("history.fromDate")}
                 </Text>
                 <TextInput
                   style={[
@@ -357,7 +359,7 @@ export default function HistoryScreen() {
                     { color: c.mutedForeground, marginTop: 8 },
                   ]}
                 >
-                  To (YYYY-MM-DD)
+                  {t("history.toDate")}
                 </Text>
                 <TextInput
                   style={[
@@ -385,7 +387,7 @@ export default function HistoryScreen() {
                       { color: c.primaryForeground },
                     ]}
                   >
-                    Apply
+                    {t("common.apply")}
                   </Text>
                 </TouchableOpacity>
               </View>

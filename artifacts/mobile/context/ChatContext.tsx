@@ -102,7 +102,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       if (!user) throw new Error("Not authenticated");
       const res = await api.post<{ session: ChatSession }>("/chat/sessions", {
         userId: user.id,
-        title: title || "New chat",
+        title: title ?? "",
       });
       setSessions((prev) => [res.session, ...prev]);
       return res.session;

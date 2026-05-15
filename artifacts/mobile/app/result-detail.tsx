@@ -10,7 +10,9 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
 import { useHistory } from "@/context/HistoryContext";
+import { useSettings } from "@/context/SettingsContext";
 import { ConfidenceBadge } from "@/components/ConfidenceBadge";
 import { UrgencyBanner } from "@/components/UrgencyBanner";
 import colors from "@/constants/colors";
@@ -18,6 +20,8 @@ import colors from "@/constants/colors";
 export default function ResultDetailScreen() {
   const c = colors.light;
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
+  const { settings } = useSettings();
   const { recordId } = useLocalSearchParams<{ recordId: string }>();
   const { records } = useHistory();
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;
@@ -27,9 +31,9 @@ export default function ResultDetailScreen() {
   if (!record) {
     return (
       <View style={[styles.center, { backgroundColor: c.background }]}>
-        <Text style={[styles.notFound, { color: c.foreground }]}>Record not found.</Text>
+        <Text style={[styles.notFound, { color: c.foreground }]}>{t("results.recordNotFound")}</Text>
         <TouchableOpacity onPress={() => router.back()}>
-          <Text style={[styles.backLink, { color: c.primary }]}>Go Back</Text>
+          <Text style={[styles.backLink, { color: c.primary }]}>{t("results.goBack")}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -59,9 +63,9 @@ export default function ResultDetailScreen() {
           <Feather name="arrow-left" size={22} color={c.foreground} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.headerTitle, { color: c.foreground }]}>Past Analysis</Text>
+          <Text style={[styles.headerTitle, { color: c.foreground }]}>{t("results.pastAnalysis")}</Text>
           <Text style={[styles.headerSub, { color: c.mutedForeground }]}>
-            {new Date(record.createdAt).toLocaleDateString("en-US", {
+            {new Date(record.createdAt).toLocaleDateString(settings.language === "ar" ? "ar-EG" : "en-US", {
               weekday: "long",
               month: "long",
               day: "numeric",
@@ -76,7 +80,7 @@ export default function ResultDetailScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={[styles.symptomsBox, { backgroundColor: c.muted }]}>
-          <Text style={[styles.symptomsLabel, { color: c.mutedForeground }]}>Symptoms Reported</Text>
+          <Text style={[styles.symptomsLabel, { color: c.mutedForeground }]}>{t("results.symptomsReported")}</Text>
           <View style={styles.symptomsChips}>
             {record.symptoms.map((s, i) => (
               <View key={i} style={[styles.symptomChip, { backgroundColor: c.card, borderColor: c.border }]}>
@@ -88,7 +92,7 @@ export default function ResultDetailScreen() {
 
         <UrgencyBanner level={highestUrgency} />
 
-        <Text style={[styles.sectionTitle, { color: c.foreground }]}>Results</Text>
+        <Text style={[styles.sectionTitle, { color: c.foreground }]}>{t("results.title")}</Text>
         {record.results.map((r, i) => (
           <View key={i} style={[styles.resultCard, { backgroundColor: c.card, borderColor: c.border }]}>
             <View style={styles.resultHeader}>
@@ -101,7 +105,7 @@ export default function ResultDetailScreen() {
 
         {record.notes ? (
           <View style={[styles.notesBox, { backgroundColor: c.card, borderColor: c.border }]}>
-            <Text style={[styles.notesLabel, { color: c.foreground }]}>Notes</Text>
+            <Text style={[styles.notesLabel, { color: c.foreground }]}>{t("results.notes")}</Text>
             <Text style={[styles.notesText, { color: c.mutedForeground }]}>{record.notes}</Text>
           </View>
         ) : null}

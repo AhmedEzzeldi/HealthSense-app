@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
 import { useHistory } from "@/context/HistoryContext";
 import { ConfidenceBadge } from "@/components/ConfidenceBadge";
 import { UrgencyBanner } from "@/components/UrgencyBanner";
@@ -23,6 +24,7 @@ import type { PredictionResult } from "@/context/HistoryContext";
 export default function ResultsScreen() {
   const c = colors.light;
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const { recordId, inline, psych } = useLocalSearchParams<{ recordId?: string; inline?: string; psych?: string }>();
   const { records } = useHistory();
   const { settings } = useSettings();
@@ -70,11 +72,11 @@ export default function ResultsScreen() {
       }
       const lang = settings.language === "ar" ? "ar" : "en";
       const lines: string[] = [];
-      lines.push(`Analysis based on ${symptoms.length} symptoms: ${symptoms.join(", ")}.`);
-      lines.push(`Urgency level is ${highestUrgency}.`);
+      lines.push(t("results.ttsAnalysisBasedOn", { count: symptoms.length, list: symptoms.join(", ") }));
+      lines.push(t("results.ttsUrgencyLevel", { level: highestUrgency }));
       results.slice(0, 3).forEach((r, i) => {
         lines.push(
-          `Possible condition number ${i + 1}: ${r.disease}, with ${Math.round(r.confidence * 100)} percent confidence.`,
+          t("results.ttsPossibleCondition", { num: i + 1, disease: r.disease, percent: Math.round(r.confidence * 100) }),
         );
         if (r.description) lines.push(r.description);
       });
@@ -105,11 +107,11 @@ export default function ResultsScreen() {
         <TouchableOpacity onPress={() => router.replace("/(tabs)")} style={styles.backBtn}>
           <Feather name="x" size={22} color={c.foreground} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: c.foreground }]}>Analysis Results</Text>
+        <Text style={[styles.headerTitle, { color: c.foreground }]}>{t("results.title")}</Text>
         <TouchableOpacity
           onPress={toggleSpeak}
           style={styles.backBtn}
-          accessibilityLabel={speaking ? "Stop reading aloud" : "Read aloud"}
+          accessibilityLabel={speaking ? t("results.stopReading") : t("results.readAloud")}
           hitSlop={8}
         >
           <Feather
@@ -124,7 +126,7 @@ export default function ResultsScreen() {
         <View style={[styles.psychBanner, { backgroundColor: c.secondary + "20", borderColor: c.secondary }]}>
           <Feather name="heart" size={14} color={c.secondary} />
           <Text style={[styles.psychBannerText, { color: c.foreground }]}>
-            Based on what you described, mental-health support may help. We've highlighted psychiatric hospitals for you.
+            {t("hospitals.psychInfo")}
           </Text>
         </View>
       )}
@@ -138,18 +140,18 @@ export default function ResultsScreen() {
       >
         <View style={[styles.symptomsBox, { backgroundColor: c.muted, borderColor: c.border }]}>
           <Text style={[styles.symptomsLabel, { color: c.mutedForeground }]}>
-            Based on {symptoms.length} reported symptom{symptoms.length !== 1 ? "s" : ""}:
+            {t("results.basedOn", { count: symptoms.length })}
           </Text>
           <Text style={[styles.symptomsText, { color: c.foreground }]}>
             {symptoms.slice(0, 5).join(" · ")}
-            {symptoms.length > 5 && ` · +${symptoms.length - 5} more`}
+            {symptoms.length > 5 && ` · +${symptoms.length - 5} ${t("common.more")}`}
           </Text>
         </View>
 
         <UrgencyBanner level={highestUrgency} />
 
         <Text style={[styles.sectionTitle, { color: c.foreground }]}>
-          Possible Conditions
+          {t("results.possibleConditions")}
         </Text>
 
         {results.map((result, index) => (
@@ -161,18 +163,16 @@ export default function ResultsScreen() {
         <View style={[styles.howBox, { backgroundColor: c.card, borderColor: c.border }]}>
           <TouchableOpacity style={styles.howHeader}>
             <Feather name="info" size={16} color={c.primary} />
-            <Text style={[styles.howTitle, { color: c.foreground }]}>How this result was generated</Text>
+            <Text style={[styles.howTitle, { color: c.foreground }]}>{t("results.howGenerated")}</Text>
           </TouchableOpacity>
           <Text style={[styles.howText, { color: c.mutedForeground }]}>
-            Our deep learning model analyzed your reported symptoms against a database of thousands of disease
-            patterns. It returns the most statistically likely conditions based on symptom overlap and co-occurrence
-            patterns from medical data. This is NOT a medical diagnosis.
+            {t("results.howGeneratedBody")}
           </Text>
         </View>
 
         <View style={styles.actions}>
           <AppButton
-            title={isPsych ? "Find Psychiatric Hospitals" : "Find Nearby Hospitals"}
+            title={isPsych ? t("results.findPsychHospitals") : t("results.findNearbyHospitals")}
             onPress={() =>
               router.push({
                 pathname: "/hospitals",
@@ -182,13 +182,13 @@ export default function ResultsScreen() {
             fullWidth
           />
           <AppButton
-            title="New Symptom Check"
+            title={t("results.newCheck")}
             onPress={() => router.replace("/symptom-wizard")}
             variant="outline"
             fullWidth
           />
           <AppButton
-            title="View History"
+            title={t("results.viewHistory")}
             onPress={() => router.replace("/(tabs)/history")}
             variant="ghost"
             fullWidth
@@ -198,8 +198,7 @@ export default function ResultsScreen() {
         <View style={[styles.disclaimer, { backgroundColor: c.muted }]}>
           <Feather name="alert-triangle" size={14} color={c.warning} />
           <Text style={[styles.disclaimerText, { color: c.mutedForeground }]}>
-            HealthSense AI results are for informational purposes only and do not constitute medical advice,
-            diagnosis, or treatment. Always seek the advice of a qualified healthcare provider.
+            {t("results.disclaimer")}
           </Text>
         </View>
       </ScrollView>
@@ -209,6 +208,7 @@ export default function ResultsScreen() {
 
 function ResultCard({ result, rank }: { result: PredictionResult; rank: number }) {
   const c = colors.light;
+  const { t } = useTranslation();
   const [expanded, setExpanded] = React.useState(rank === 1);
 
   const rankColors = ["#0077CC", "#00A8A8", "#8B5CF6"];
@@ -236,7 +236,7 @@ function ResultCard({ result, rank }: { result: PredictionResult; rank: number }
 
           {(result.keySymptoms?.length ?? 0) > 0 && (
             <View>
-              <Text style={[styles.keyLabel, { color: c.foreground }]}>Matching Symptoms:</Text>
+              <Text style={[styles.keyLabel, { color: c.foreground }]}>{t("results.matchingSymptoms")}</Text>
               <View style={styles.keyChips}>
                 {(result.keySymptoms || []).map((s: string, i: number) => (
                   <View key={i} style={[styles.keyChip, { backgroundColor: c.primary + "15" }]}>
@@ -259,7 +259,7 @@ function ResultCard({ result, rank }: { result: PredictionResult; rank: number }
             />
           </View>
           <Text style={[styles.confidenceLabel, { color: c.mutedForeground }]}>
-            Confidence: {Math.round(result.confidence * 100)}%
+            {t("results.confidence")}: {Math.round(result.confidence * 100)}%
           </Text>
         </View>
       )}

@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
 import { api } from "@/services/api";
 import { useAuth } from "@/context/AuthContext";
 import { useColors } from "@/hooks/useColors";
@@ -61,6 +62,7 @@ interface Review {
 
 export default function HospitalDetailScreen() {
   const c = useColors();
+  const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const { user } = useAuth();
@@ -92,7 +94,7 @@ export default function HospitalDetailScreen() {
         setClinics(cRes.clinics);
       } catch {}
     } catch (e) {
-      toast.error("Could not load hospital");
+      toast.error(t("hospitals.loadFailedSingle"));
     } finally {
       setLoading(false);
     }
@@ -106,7 +108,7 @@ export default function HospitalDetailScreen() {
   async function submitReview() {
     if (!user || !hospital) return;
     if (rating < 1) {
-      toast.error("Please select a rating");
+      toast.error(t("hospitals.pleaseRate"));
       return;
     }
     setSubmitting(true);
@@ -119,7 +121,7 @@ export default function HospitalDetailScreen() {
       });
       setRating(0);
       setComment("");
-      toast.success("Review submitted");
+      toast.success(t("hospitals.reviewSubmitted"));
       await loadDetail();
     } catch (e) {
       toast.error((e as Error).message);
@@ -130,7 +132,7 @@ export default function HospitalDetailScreen() {
 
   function call() {
     if (!hospital?.phone) {
-      toast.info("No phone on file");
+      toast.info(t("hospitals.noPhone"));
       return;
     }
     Linking.openURL(`tel:${hospital.phone}`);
@@ -157,8 +159,8 @@ export default function HospitalDetailScreen() {
     );
   }
 
-  const openStatus = getOpenStatus(hospital.schedule);
-  const scheduleList = formatScheduleList(hospital.schedule);
+  const openStatus = getOpenStatus(hospital.schedule, undefined, t);
+  const scheduleList = formatScheduleList(hospital.schedule, t);
 
   return (
     <View style={[styles.flex, { backgroundColor: c.background }]}>
@@ -176,7 +178,7 @@ export default function HospitalDetailScreen() {
           <Feather name="arrow-left" size={22} color={c.foreground} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: c.foreground }]} numberOfLines={1}>
-          Hospital Details
+          {t("hospitals.detailsTitle")}
         </Text>
         <View style={{ width: 30 }} />
       </View>
@@ -196,7 +198,7 @@ export default function HospitalDetailScreen() {
             <Text style={[styles.openText, {
               color: openStatus.isOpen ? c.success : c.mutedForeground,
             }]}>
-              {statusBadge(openStatus)}
+              {statusBadge(openStatus, t)}
             </Text>
           </View>
           <View style={styles.metaRow}>
@@ -212,7 +214,7 @@ export default function HospitalDetailScreen() {
                 {hospital.avgRating.toFixed(1)}
               </Text>
               <Text style={[styles.metaText, { color: c.mutedForeground }]}>
-                · {hospital.reviewCount} review{hospital.reviewCount !== 1 ? "s" : ""}
+                · {t("hospitals.reviewCount", { count: hospital.reviewCount })}
               </Text>
             </View>
           )}
@@ -224,25 +226,25 @@ export default function HospitalDetailScreen() {
         </View>
 
         <View style={styles.actionsRow}>
-          <ActionButton icon="phone" label="Call" onPress={call} primary />
-          <ActionButton icon="navigation-2" label="Directions" onPress={openDirections} />
+          <ActionButton icon="phone" label={t("hospitals.call")} onPress={call} primary />
+          <ActionButton icon="navigation-2" label={t("hospitals.directions")} onPress={openDirections} />
           {hospital.website && (
-            <ActionButton icon="globe" label="Website" onPress={openWebsite} />
+            <ActionButton icon="globe" label={t("hospitals.website")} onPress={openWebsite} />
           )}
         </View>
 
-        <Section title="Reservation Fee">
+        <Section title={t("hospitals.feeTitle")}>
           <Text style={[styles.bigStat, { color: c.foreground }]}>
             {hospital.reservationFee === 0
-              ? "Free"
-              : `${hospital.reservationFee} EGP`}
+              ? t("hospitals.priceFree")
+              : `${hospital.reservationFee} ${t("hospitals.egp")}`}
           </Text>
           <Text style={[styles.metaText, { color: c.mutedForeground }]}>
-            Estimated initial consultation fee
+            {t("hospitals.feeNote")}
           </Text>
         </Section>
 
-        <Section title="Specialties">
+        <Section title={t("hospitals.specialtiesTitle")}>
           <View style={styles.specialtyWrap}>
             {hospital.specialties.map((s) => (
               <View
@@ -255,10 +257,10 @@ export default function HospitalDetailScreen() {
           </View>
         </Section>
 
-        <Section title="Clinics & Doctors">
+        <Section title={t("hospitals.clinicsTitle")}>
           {clinics.length === 0 ? (
             <Text style={[styles.metaText, { color: c.mutedForeground }]}>
-              No clinics available yet at this hospital.
+              {t("hospitals.noClinics")}
             </Text>
           ) : (
             clinics.map((cl) => (
@@ -271,7 +273,7 @@ export default function HospitalDetailScreen() {
                     {cl.name}
                   </Text>
                   <Text style={[styles.clinicMeta, { color: c.mutedForeground }]} numberOfLines={1}>
-                    {cl.doctorName || "—"} · {cl.specialty} · {cl.fee} EGP
+                    {cl.doctorName || "—"} · {cl.specialty} · {cl.fee} {t("hospitals.egp")}
                   </Text>
                 </View>
                 <TouchableOpacity
@@ -283,11 +285,11 @@ export default function HospitalDetailScreen() {
                   }
                   style={[styles.bookBtn, { backgroundColor: c.primary }]}
                   accessibilityRole="button"
-                  accessibilityLabel={`Book appointment with ${cl.doctorName || cl.name}`}
+                  accessibilityLabel={t("hospitals.bookWith", { doctor: cl.doctorName || cl.name })}
                 >
                   <Feather name="calendar" size={13} color={c.primaryForeground} />
                   <Text style={[styles.bookText, { color: c.primaryForeground }]}>
-                    Book
+                    {t("clinics.book")}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -295,7 +297,7 @@ export default function HospitalDetailScreen() {
           )}
         </Section>
 
-        <Section title="Hours">
+        <Section title={t("hospitals.hoursTitle")}>
           {scheduleList.map((s) => (
             <View key={s.day} style={styles.scheduleRow}>
               <Text style={[styles.scheduleDay, { color: c.foreground }]}>{s.day}</Text>
@@ -306,10 +308,10 @@ export default function HospitalDetailScreen() {
           ))}
         </Section>
 
-        <Section title="Reviews">
+        <Section title={t("hospitals.reviewsTitle")}>
           {user && (
             <View style={[styles.reviewForm, { borderColor: c.border }]}>
-              <Text style={[styles.subhead, { color: c.foreground }]}>Leave a Review</Text>
+              <Text style={[styles.subhead, { color: c.foreground }]}>{t("hospitals.leaveReview")}</Text>
               <View style={styles.starRow}>
                 {[1, 2, 3, 4, 5].map((n) => (
                   <TouchableOpacity key={n} onPress={() => setRating(n)} hitSlop={6}>
@@ -329,7 +331,7 @@ export default function HospitalDetailScreen() {
                 ]}
                 value={comment}
                 onChangeText={setComment}
-                placeholder="Share your experience (optional)"
+                placeholder={t("hospitals.commentPh")}
                 placeholderTextColor={c.mutedForeground}
                 multiline
               />
@@ -342,14 +344,14 @@ export default function HospitalDetailScreen() {
                 ]}
               >
                 <Text style={[styles.submitBtnText, { color: c.primaryForeground }]}>
-                  {submitting ? "Submitting…" : "Submit Review"}
+                  {submitting ? t("common.submitting") : t("hospitals.submitReview")}
                 </Text>
               </TouchableOpacity>
             </View>
           )}
           {reviews.length === 0 ? (
             <Text style={[styles.metaText, { color: c.mutedForeground }]}>
-              No reviews yet. Be the first to review.
+              {t("hospitals.noReviews")}
             </Text>
           ) : (
             reviews.map((r) => (
@@ -373,7 +375,7 @@ export default function HospitalDetailScreen() {
                   <Text style={[styles.reviewBody, { color: c.foreground }]}>{r.comment}</Text>
                 )}
                 <Text style={[styles.reviewDate, { color: c.mutedForeground }]}>
-                  {new Date(r.createdAt).toLocaleDateString()}
+                  {new Date(r.createdAt).toLocaleDateString(i18n.language === "ar" ? "ar-EG" : "en-US")}
                 </Text>
               </View>
             ))

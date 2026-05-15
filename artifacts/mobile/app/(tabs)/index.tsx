@@ -10,25 +10,36 @@ import {
   Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "@/context/AuthContext";
 import { useHistory } from "@/context/HistoryContext";
+import { useSettings } from "@/context/SettingsContext";
 import { useColors } from "@/hooks/useColors";
 import { AgeBanner } from "@/components/AgeBanner";
 import { WelcomeTour } from "@/components/WelcomeTour";
 
-const TIPS = [
-  { icon: "droplet" as const, text: "Drink 8 glasses of water daily" },
-  { icon: "sun" as const, text: "Get at least 30 mins of sunlight" },
-  { icon: "moon" as const, text: "Aim for 7-9 hours of sleep" },
-  { icon: "activity" as const, text: "Exercise at least 3x per week" },
-];
-
 export default function HomeScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const { user } = useAuth();
   const { records } = useHistory();
+  const { settings } = useSettings();
   const isAdmin = user?.role === "admin";
+
+  const TIPS = [
+    { icon: "droplet" as const, text: t("home.tipWater") },
+    { icon: "sun" as const, text: t("home.tipSun") },
+    { icon: "moon" as const, text: t("home.tipSleep") },
+    { icon: "activity" as const, text: t("home.tipExercise") },
+  ];
+
+  function getGreetingKey(): string {
+    const hour = new Date().getHours();
+    if (hour < 12) return "home.greetingMorning";
+    if (hour < 17) return "home.greetingAfternoon";
+    return "home.greetingEvening";
+  }
 
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;
 
@@ -49,15 +60,15 @@ export default function HomeScreen() {
       <View style={styles.headerRow}>
         <View>
           <Text style={[styles.greeting, { color: c.mutedForeground }]}>
-            Good {getGreeting()},
+            {t(getGreetingKey())},
           </Text>
           <Text style={[styles.name, { color: c.foreground }]}>
-            {user?.name?.split(" ")[0] || "User"}
+            {user?.name?.split(" ")[0] || t("common.userFallback")}
           </Text>
         </View>
         <View style={[styles.avatarCircle, { backgroundColor: c.primary }]}>
           <Text style={styles.avatarText}>
-            {user?.name?.charAt(0)?.toUpperCase() || "U"}
+            {user?.name?.charAt(0)?.toUpperCase() || t("common.userInitialFallback")}
           </Text>
         </View>
       </View>
@@ -75,9 +86,9 @@ export default function HomeScreen() {
           >
             <View style={styles.checkCardContent}>
               <View>
-                <Text style={styles.checkCardTitle}>My Appointments</Text>
+                <Text style={styles.checkCardTitle}>{t("home.myAppointments")}</Text>
                 <Text style={styles.checkCardSub}>
-                  Book and manage clinic visits with QR check-in
+                  {t("home.myAppointmentsSub")}
                 </Text>
               </View>
               <View style={styles.checkCardIcon}>
@@ -92,9 +103,9 @@ export default function HomeScreen() {
           >
             <View style={styles.checkCardContent}>
               <View>
-                <Text style={styles.checkCardTitle}>Check Your Symptoms</Text>
+                <Text style={styles.checkCardTitle}>{t("home.checkSymptoms")}</Text>
                 <Text style={styles.checkCardSub}>
-                  Get AI-powered disease prediction in under a minute
+                  {t("home.checkSymptomsSub")}
                 </Text>
               </View>
               <View style={styles.checkCardIcon}>
@@ -104,7 +115,7 @@ export default function HomeScreen() {
             <View style={styles.checkCardBadge}>
               <Feather name="zap" size={13} color={c.primary} />
               <Text style={[styles.checkCardBadgeText, { color: c.primary }]}>
-                AI-Powered
+                {t("home.aiPowered")}
               </Text>
             </View>
           </TouchableOpacity>
@@ -112,7 +123,7 @@ export default function HomeScreen() {
           {recentRecord && (
             <View style={styles.section}>
               <Text style={[styles.sectionTitle, { color: c.foreground }]}>
-                Last Analysis
+                {t("home.lastAnalysis")}
               </Text>
               <TouchableOpacity
                 style={[styles.recentCard, { backgroundColor: c.card, borderColor: c.border }]}
@@ -126,7 +137,7 @@ export default function HomeScreen() {
                       {recentRecord.results[0]?.disease}
                     </Text>
                     <Text style={[styles.recentDate, { color: c.mutedForeground }]}>
-                      {new Date(recentRecord.createdAt).toLocaleDateString("en-US", {
+                      {new Date(recentRecord.createdAt).toLocaleDateString(settings.language === "ar" ? "ar-EG" : "en-US", {
                         month: "short",
                         day: "numeric",
                         year: "numeric",
@@ -141,30 +152,30 @@ export default function HomeScreen() {
 
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: c.foreground }]}>
-              Quick Actions
+              {t("home.quickActions")}
             </Text>
             <View style={styles.quickGrid}>
               <QuickAction
                 icon="search"
-                label="Symptom Check"
+                label={t("home.symptomCheck")}
                 color={c.primary}
                 onPress={() => router.push("/symptom-wizard")}
               />
               <QuickAction
                 icon="clock"
-                label="History"
+                label={t("home.historyAction")}
                 color={c.secondary}
                 onPress={() => router.push("/history")}
               />
               <QuickAction
                 icon="map-pin"
-                label="Hospitals"
+                label={t("home.hospitalsAction")}
                 color="#8B5CF6"
                 onPress={() => router.push("/hospitals")}
               />
               <QuickAction
                 icon="user"
-                label="Profile"
+                label={t("home.profileAction")}
                 color="#F59E0B"
                 onPress={() => router.push("/(tabs)/profile")}
               />
@@ -181,9 +192,9 @@ export default function HomeScreen() {
         >
           <View style={styles.checkCardContent}>
             <View>
-              <Text style={styles.checkCardTitle}>Admin Dashboard</Text>
+              <Text style={styles.checkCardTitle}>{t("home.adminDashboard")}</Text>
               <Text style={styles.checkCardSub}>
-                Manage users, models, and system data
+                {t("home.adminDashboardSub")}
               </Text>
             </View>
             <View style={styles.checkCardIcon}>
@@ -195,7 +206,7 @@ export default function HomeScreen() {
 
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, { color: c.foreground }]}>
-          Health Tips
+          {t("home.healthTips")}
         </Text>
         {TIPS.map((tip, i) => (
           <View
@@ -213,8 +224,7 @@ export default function HomeScreen() {
       <View style={[styles.disclaimerBox, { backgroundColor: c.muted }]}>
         <Feather name="info" size={14} color={c.mutedForeground} />
         <Text style={[styles.disclaimerText, { color: c.mutedForeground }]}>
-          HealthSense provides educational insights only. Always consult a qualified
-          healthcare professional for medical advice.
+          {t("home.disclaimer")}
         </Text>
       </View>
     </ScrollView>
@@ -245,13 +255,6 @@ function QuickAction({
       <Text style={[styles.quickItemLabel, { color: c.foreground }]}>{label}</Text>
     </TouchableOpacity>
   );
-}
-
-function getGreeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 12) return "morning";
-  if (hour < 17) return "afternoon";
-  return "evening";
 }
 
 const styles = StyleSheet.create({

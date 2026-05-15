@@ -1,6 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { useTranslation } from "react-i18next";
 import colors from "@/constants/colors";
 
 interface Props {
@@ -10,24 +11,24 @@ interface Props {
 const CONFIG = {
   monitor: {
     icon: "check-circle" as const,
-    title: "Monitor & Rest",
-    desc: "Your symptoms are mild. Rest, stay hydrated, and monitor for changes.",
+    titleKey: "urgency.monitorTitle",
+    descKey: "urgency.monitorDesc",
     bg: "#32C36C20",
     border: "#32C36C",
     text: "#32C36C",
   },
   advice: {
     icon: "alert-circle" as const,
-    title: "Seek Medical Advice Soon",
-    desc: "Consider consulting a healthcare professional within the next 24-48 hours.",
+    titleKey: "urgency.adviceTitle",
+    descKey: "urgency.adviceDesc",
     bg: "#FFA72620",
     border: "#FFA726",
     text: "#E67E22",
   },
   urgent: {
     icon: "alert-triangle" as const,
-    title: "Seek Urgent Care Now",
-    desc: "Your symptoms may indicate a serious condition. Please seek medical attention immediately.",
+    titleKey: "urgency.urgentTitle",
+    descKey: "urgency.urgentDesc",
     bg: "#E5393520",
     border: "#E53935",
     text: "#E53935",
@@ -35,13 +36,14 @@ const CONFIG = {
 };
 
 export function UrgencyBanner({ level }: Props) {
+  const { t } = useTranslation();
   const cfg = CONFIG[level];
   return (
     <View style={[styles.container, { backgroundColor: cfg.bg, borderColor: cfg.border }]}>
       <Feather name={cfg.icon} size={20} color={cfg.text} />
       <View style={styles.content}>
-        <Text style={[styles.title, { color: cfg.text }]}>{cfg.title}</Text>
-        <Text style={[styles.desc, { color: colors.light.foreground }]}>{cfg.desc}</Text>
+        <Text style={[styles.title, { color: cfg.text }]}>{t(cfg.titleKey)}</Text>
+        <Text style={[styles.desc, { color: colors.light.foreground }]}>{t(cfg.descKey)}</Text>
       </View>
     </View>
   );

@@ -36,7 +36,7 @@ interface Appointment {
 
 export default function AppointmentsScreen() {
   const c = useColors();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const { user } = useAuth();
@@ -59,7 +59,7 @@ export default function AppointmentsScreen() {
         if (found) setQrFor(found);
       }
     } catch (e) {
-      toast.error("Could not load appointments");
+      toast.error(t("appointments.loadFailed"));
     } finally {
       setLoading(false);
     }
@@ -73,7 +73,7 @@ export default function AppointmentsScreen() {
   async function cancelOne(a: Appointment) {
     const ok = await confirm({
       title: t("common.confirm"),
-      message: `Cancel appointment at ${a.clinicName || ""}?`,
+      message: t("appointments.cancelMsg", { clinic: a.clinicName || "" }),
       destructive: true,
       confirmText: t("common.confirm"),
     });
@@ -83,7 +83,7 @@ export default function AppointmentsScreen() {
         actorId: user!.id,
         actorName: user!.name,
       });
-      toast.success("Cancelled");
+      toast.success(t("appointments.cancelled"));
       load();
     } catch (e) {
       toast.error((e as Error).message);
@@ -136,12 +136,12 @@ export default function AppointmentsScreen() {
               >
                 <View style={styles.cardHead}>
                   <Text style={[styles.clinic, { color: c.foreground }]} numberOfLines={1}>
-                    {item.clinicName || item.hospitalName || "Clinic"}
+                    {item.clinicName || item.hospitalName || t("appointments.clinic")}
                   </Text>
                   {cancelled && (
                     <View style={[styles.statusPill, { backgroundColor: c.destructive + "20" }]}>
                       <Text style={[styles.statusText, { color: c.destructive }]}>
-                        Cancelled
+                        {t("appointments.cancelled")}
                       </Text>
                     </View>
                   )}
@@ -152,7 +152,7 @@ export default function AppointmentsScreen() {
                 <View style={styles.metaRow}>
                   <Feather name="calendar" size={13} color={c.primary} />
                   <Text style={[styles.metaStrong, { color: c.foreground }]}>
-                    {dt.toLocaleString()}
+                    {dt.toLocaleString(i18n.language === "ar" ? "ar-EG" : "en-US")}
                   </Text>
                 </View>
                 {!cancelled && (
@@ -163,7 +163,7 @@ export default function AppointmentsScreen() {
                     >
                       <Feather name="maximize" size={13} color={c.primaryForeground} />
                       <Text style={[styles.btnText, { color: c.primaryForeground }]}>
-                        QR
+                        {t("appointments.qr")}
                       </Text>
                     </TouchableOpacity>
                     <TouchableOpacity

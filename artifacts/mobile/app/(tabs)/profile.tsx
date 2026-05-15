@@ -24,32 +24,6 @@ import {
   getNativePushToken,
 } from "@/services/notificationService";
 
-const GENDERS: Array<{ value: "male" | "female" | "other"; label: string }> = [
-  { value: "male", label: "Male" },
-  { value: "female", label: "Female" },
-  { value: "other", label: "Other" },
-];
-
-const THEME_OPTIONS: Array<{ value: "light" | "dark" | "system"; label: string; icon: keyof typeof Feather.glyphMap }> = [
-  { value: "system", label: "System", icon: "smartphone" },
-  { value: "light", label: "Light", icon: "sun" },
-  { value: "dark", label: "Dark", icon: "moon" },
-];
-
-const FONT_SIZE_OPTIONS: Array<{ value: "small" | "medium" | "large" | "xlarge"; label: string }> = [
-  { value: "small", label: "Small" },
-  { value: "medium", label: "Medium" },
-  { value: "large", label: "Large" },
-  { value: "xlarge", label: "Extra Large" },
-];
-
-const COLOR_BLIND_OPTIONS: Array<{ value: "none" | "protanopia" | "deuteranopia" | "tritanopia"; label: string }> = [
-  { value: "none", label: "Off" },
-  { value: "protanopia", label: "Red-blind (Protanopia)" },
-  { value: "deuteranopia", label: "Green-blind (Deuteranopia)" },
-  { value: "tritanopia", label: "Blue-blind (Tritanopia)" },
-];
-
 export default function ProfileScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -65,14 +39,47 @@ export default function ProfileScreen() {
   const [gender, setGender] = useState<"male" | "female" | "other" | "">(user?.gender || "");
   const [saving, setSaving] = useState(false);
 
+  const GENDERS: Array<{ value: "male" | "female" | "other"; label: string }> = [
+    { value: "male", label: t("auth.genderMale") },
+    { value: "female", label: t("auth.genderFemale") },
+    { value: "other", label: t("auth.genderOther") },
+  ];
+
+  const THEME_OPTIONS: Array<{ value: "light" | "dark" | "system"; label: string; icon: keyof typeof Feather.glyphMap }> = [
+    { value: "system", label: t("profile.themeSystem"), icon: "smartphone" },
+    { value: "light", label: t("profile.themeLight"), icon: "sun" },
+    { value: "dark", label: t("profile.themeDark"), icon: "moon" },
+  ];
+
+  const FONT_SIZE_OPTIONS: Array<{ value: "small" | "medium" | "large" | "xlarge"; label: string }> = [
+    { value: "small", label: t("profile.sizeSmall") },
+    { value: "medium", label: t("profile.sizeMedium") },
+    { value: "large", label: t("profile.sizeLarge") },
+    { value: "xlarge", label: t("profile.sizeXLarge") },
+  ];
+
+  const COLOR_BLIND_OPTIONS: Array<{ value: "none" | "protanopia" | "deuteranopia" | "tritanopia"; label: string }> = [
+    { value: "none", label: t("profile.cbOff") },
+    { value: "protanopia", label: t("profile.cbProtan") },
+    { value: "deuteranopia", label: t("profile.cbDeuter") },
+    { value: "tritanopia", label: t("profile.cbTritan") },
+  ];
+
+  const genderLabel = (g: string) => {
+    if (g === "male") return t("auth.genderMale");
+    if (g === "female") return t("auth.genderFemale");
+    if (g === "other") return t("auth.genderOther");
+    return g;
+  };
+
   if (!user) {
     return (
       <View style={[styles.center, { backgroundColor: c.background }]}>
         <Text style={[styles.notAuthText, { color: c.foreground }]}>
-          Please log in to view your profile.
+          {t("auth.pleaseLoginProfile")}
         </Text>
         <TouchableOpacity onPress={() => router.replace("/(auth)/login")}>
-          <Text style={[styles.loginLink, { color: c.primary }]}>Sign In</Text>
+          <Text style={[styles.loginLink, { color: c.primary }]}>{t("auth.signIn")}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -88,8 +95,8 @@ export default function ProfileScreen() {
     });
     setSaving(false);
     setEditing(false);
-    if (res.success) toast.success("Profile updated");
-    else toast.error(res.error || "Save failed");
+    if (res.success) toast.success(t("profile.profileUpdated"));
+    else toast.error(res.error || t("profile.saveFailed"));
   }
 
   function cancelEdit() {
@@ -102,9 +109,9 @@ export default function ProfileScreen() {
 
   async function handleLogout() {
     const ok = await confirm({
-      title: "Sign Out",
-      message: "Are you sure you want to sign out?",
-      confirmText: "Sign Out",
+      title: t("profile.signOutTitle"),
+      message: t("profile.signOutMsg"),
+      confirmText: t("profile.signOutTitle"),
       destructive: true,
     });
     if (!ok) return;
@@ -123,15 +130,15 @@ export default function ProfileScreen() {
     if (val) {
       const result = await ensureNotificationPermission();
       if (!result.granted) {
-        toast.error(result.reason || "Notification permission required");
+        toast.error(result.reason || t("profile.pushPermRequired"));
         return;
       }
       const token = await getNativePushToken();
       await update({ pushEnabled: true, pushToken: token });
-      toast.success("Push notifications enabled");
+      toast.success(t("profile.pushEnabled"));
     } else {
       await update({ pushEnabled: false });
-      toast.info("Push notifications disabled");
+      toast.info(t("profile.pushDisabled"));
     }
   }
 
@@ -148,12 +155,12 @@ export default function ProfileScreen() {
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.headerRow}>
-        <Text style={[styles.headerTitle, { color: c.foreground }]}>Profile</Text>
+        <Text style={[styles.headerTitle, { color: c.foreground }]}>{t("profile.title")}</Text>
         <View style={{ flexDirection: "row", gap: 12 }}>
           {editing && (
             <TouchableOpacity onPress={cancelEdit}>
               <Text style={[styles.cancelBtn, { color: c.mutedForeground }]}>
-                Cancel
+                {t("common.cancel")}
               </Text>
             </TouchableOpacity>
           )}
@@ -165,7 +172,7 @@ export default function ProfileScreen() {
             disabled={saving}
           >
             <Text style={[styles.editBtn, { color: c.primary }]}>
-              {editing ? (saving ? "Saving..." : "Save") : "Edit"}
+              {editing ? (saving ? t("profile.saving") : t("common.save")) : t("common.edit")}
             </Text>
           </TouchableOpacity>
         </View>
@@ -179,7 +186,7 @@ export default function ProfileScreen() {
       >
         <View style={[styles.avatarCircle, { backgroundColor: c.primary }]}>
           <Text style={[styles.avatarText, { color: c.primaryForeground }]}>
-            {user.name?.charAt(0)?.toUpperCase() || "U"}
+            {user.name?.charAt(0)?.toUpperCase() || t("common.userInitialFallback")}
           </Text>
         </View>
         {editing ? (
@@ -190,7 +197,7 @@ export default function ProfileScreen() {
             ]}
             value={name}
             onChangeText={setName}
-            placeholder="Full name"
+            placeholder={t("auth.name")}
             placeholderTextColor={c.mutedForeground}
           />
         ) : (
@@ -219,30 +226,34 @@ export default function ProfileScreen() {
               { color: user.role === "admin" ? c.secondary : c.primary },
             ]}
           >
-            {user.role === "admin" ? "Administrator" : user.role === "doctor" ? "Doctor" : "Patient"}
+            {user.role === "admin"
+              ? t("common.administrator")
+              : user.role === "doctor"
+                ? t("common.doctor")
+                : t("common.patient")}
           </Text>
         </View>
       </View>
 
       <Section title={t("profile.personalInfo")}>
-        <InfoRow label="Email" value={user.email} icon="mail" />
+        <InfoRow label={t("auth.email")} value={user.email} icon="mail" />
         <InfoRow
-          label="Phone"
-          value={editing ? undefined : user.phone || "Not set"}
+          label={t("auth.phone")}
+          value={editing ? undefined : user.phone || t("common.notSet")}
           icon="phone"
           editable={editing}
           editValue={phone}
           onEdit={setPhone}
-          placeholder="Add phone number"
+          placeholder={t("profile.addPhonePh")}
         />
         <InfoRow
           label={t("auth.dateOfBirth")}
-          value={editing ? undefined : user.dateOfBirth || "Not set"}
+          value={editing ? undefined : user.dateOfBirth || t("common.notSet")}
           icon="calendar"
           editable={editing}
           editValue={dob}
           onEdit={setDob}
-          placeholder="YYYY-MM-DD"
+          placeholder={t("profile.dobPh")}
         />
         {editing ? (
           <View style={{ gap: 6, marginTop: 4 }}>
@@ -280,7 +291,7 @@ export default function ProfileScreen() {
         ) : (
           <InfoRow
             label={t("auth.gender")}
-            value={user.gender || "Not set"}
+            value={user.gender ? genderLabel(user.gender) : t("common.notSet")}
             icon="user"
           />
         )}
@@ -340,18 +351,18 @@ export default function ProfileScreen() {
         </TouchableOpacity>
       </Section>
 
-      <Section title="Notifications">
+      <Section title={t("profile.notifications")}>
         <ToggleRow
           icon="bell"
-          label="Push Notifications"
-          sub="Get notified when an analysis finishes"
+          label={t("profile.pushTitle")}
+          sub={t("profile.pushSub")}
           value={settings.pushEnabled}
           onChange={togglePush}
         />
       </Section>
 
-      <Section title="Appearance">
-        <Text style={[styles.subhead, { color: c.mutedForeground }]}>Theme</Text>
+      <Section title={t("profile.appearance")}>
+        <Text style={[styles.subhead, { color: c.mutedForeground }]}>{t("profile.theme")}</Text>
         <View style={styles.segGroup}>
           {THEME_OPTIONS.map((opt) => {
             const active = settings.theme === opt.value;
@@ -390,7 +401,7 @@ export default function ProfileScreen() {
         <Text
           style={[styles.subhead, { color: c.mutedForeground, marginTop: 14 }]}
         >
-          Text Size
+          {t("profile.textSize")}
         </Text>
         <View style={styles.segGroup}>
           {FONT_SIZE_OPTIONS.map((opt) => {
@@ -425,7 +436,7 @@ export default function ProfileScreen() {
         <Text
           style={[styles.subhead, { color: c.mutedForeground, marginTop: 14 }]}
         >
-          Color-Blind Mode
+          {t("profile.colorBlind")}
         </Text>
         <View style={[styles.segGroup, { flexWrap: "wrap" }]}>
           {COLOR_BLIND_OPTIONS.map((opt) => {
@@ -460,27 +471,27 @@ export default function ProfileScreen() {
         </View>
       </Section>
 
-      <Section title="Privacy & Consent">
+      <Section title={t("profile.privacyConsent")}>
         <ToggleRow
           icon="archive"
-          label="Store Check History"
-          sub="Save your symptom checks for future reference"
+          label={t("profile.storeHistory")}
+          sub={t("profile.storeHistorySub")}
           value={user.consentForHistory}
           onChange={(v) => toggleConsent("consentForHistory", v)}
         />
         <View style={[styles.divider, { backgroundColor: c.border }]} />
         <ToggleRow
           icon="bar-chart-2"
-          label="Research Contribution"
-          sub="Share anonymized data to improve AI models"
+          label={t("profile.researchContrib")}
+          sub={t("profile.researchContribSub")}
           value={user.consentForResearch}
           onChange={(v) => toggleConsent("consentForResearch", v)}
         />
       </Section>
 
-      <Section title="About">
-        <InfoRow label="App Version" value="1.0.0" icon="info" />
-        <InfoRow label="Model Version" value="v2.3.1 (2026)" icon="cpu" />
+      <Section title={t("profile.about")}>
+        <InfoRow label={t("profile.appVersion")} value="1.0.0" icon="info" />
+        <InfoRow label={t("profile.modelVersion")} value="v2.3.1 (2026)" icon="cpu" />
       </Section>
 
       <TouchableOpacity
@@ -490,7 +501,7 @@ export default function ProfileScreen() {
       >
         <Feather name="log-out" size={18} color={c.destructive} />
         <Text style={[styles.logoutText, { color: c.destructive }]}>
-          Sign Out
+          {t("auth.signOut")}
         </Text>
       </TouchableOpacity>
     </ScrollView>

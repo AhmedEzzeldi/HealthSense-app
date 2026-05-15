@@ -34,6 +34,18 @@ const DAY_LABELS: Record<keyof WeeklySchedule, string> = {
   sun: "Sunday",
 };
 
+const DAY_KEY_TO_I18N: Record<keyof WeeklySchedule, string> = {
+  mon: "schedule.dayMonLong",
+  tue: "schedule.dayTueLong",
+  wed: "schedule.dayWedLong",
+  thu: "schedule.dayThuLong",
+  fri: "schedule.dayFriLong",
+  sat: "schedule.daySatLong",
+  sun: "schedule.daySunLong",
+};
+
+export type Translator = (key: string, opts?: Record<string, unknown>) => string;
+
 function parseHHMM(s: string): number | null {
   const m = /^(\d{1,2}):(\d{2})$/.exec(s);
   if (!m) return null;
@@ -54,10 +66,11 @@ export interface OpenStatus {
 export function getOpenStatus(
   schedule: WeeklySchedule,
   now: Date = new Date(),
+  t?: Translator,
 ): OpenStatus {
   const todayKey = DAY_KEYS[now.getDay()];
   const today = schedule[todayKey];
-  const todayLabel = DAY_LABELS[todayKey];
+  const todayLabel = t ? t(DAY_KEY_TO_I18N[todayKey]) : DAY_LABELS[todayKey];
   if (!today || today.closed) {
     return { isOpen: false, reason: "closed_today", todayLabel };
   }
@@ -96,27 +109,33 @@ export function getOpenStatus(
   };
 }
 
-export function statusBadge(status: OpenStatus): string {
+export function statusBadge(status: OpenStatus, t?: Translator): string {
   if (status.isOpen) {
-    return status.closesAt && status.closesAt !== "23:59"
-      ? `Open · until ${status.closesAt}`
-      : "Open 24/7";
+    if (status.closesAt && status.closesAt !== "23:59") {
+      return t ? t("schedule.openUntil", { time: status.closesAt }) : `Open · until ${status.closesAt}`;
+    }
+    return t ? t("schedule.open247") : "Open 24/7";
   }
-  if (status.reason === "before_open") return `Closed · opens at ${status.opensAt}`;
-  if (status.reason === "after_close") return "Closed";
-  return "Closed today";
+  if (status.reason === "before_open") {
+    return t ? t("schedule.closedOpensAt", { time: status.opensAt ?? "" }) : `Closed · opens at ${status.opensAt}`;
+  }
+  if (status.reason === "after_close") return t ? t("schedule.closed") : "Closed";
+  return t ? t("schedule.closedToday") : "Closed today";
 }
 
-export function formatScheduleList(schedule: WeeklySchedule): Array<{
+export function formatScheduleList(
+  schedule: WeeklySchedule,
+  t?: Translator,
+): Array<{
   day: string;
   hours: string;
 }> {
   return DAY_KEYS.map((key) => {
-    const day = DAY_LABELS[key];
+    const day = t ? t(DAY_KEY_TO_I18N[key]) : DAY_LABELS[key];
     const slot = schedule[key];
-    if (!slot || slot.closed) return { day, hours: "Closed" };
+    if (!slot || slot.closed) return { day, hours: t ? t("schedule.closed") : "Closed" };
     if (slot.open === "00:00" && slot.close === "23:59") {
-      return { day, hours: "Open 24 hours" };
+      return { day, hours: t ? t("schedule.open24h") : "Open 24 hours" };
     }
     return { day, hours: `${slot.open} – ${slot.close}` };
   });

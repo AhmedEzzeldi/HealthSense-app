@@ -118,7 +118,7 @@ export default function SymptomWizardScreen() {
           resolve(result);
         }
       };
-      r.onerror = () => reject(new Error("Could not read file"));
+      r.onerror = () => reject(new Error(t("chat.couldNotReadFileShort")));
       r.readAsDataURL(blob);
     });
   }
@@ -136,11 +136,11 @@ export default function SymptomWizardScreen() {
     const { filename, mimeType, dataUrl, sizeBytes } = opts;
     const sizeKb = Math.round(sizeBytes / 1024);
     if (sizeBytes > 5_500_000) {
-      toast.error("File is too large (max ~5 MB)");
+      toast.error(t("chat.fileTooLargeFull"));
       return;
     }
     setAttaching(true);
-    toast.info(`Reading ${filename}…`);
+    toast.info(t("chat.readingFilename", { filename }));
     try {
       const analysis = await api.post<{
         kind: "image" | "pdf" | "file" | string;
@@ -154,7 +154,7 @@ export default function SymptomWizardScreen() {
 
       const isImage = analysis.kind === "image" || mimeType.startsWith("image/");
       const isPdf = analysis.kind === "pdf" || mimeType === "application/pdf";
-      const sourceVerb = opts.sourceLabel === "pasted" ? "pasted" : "attached";
+      const sourceVerb = opts.sourceLabel === "pasted" ? t("chat.verbPasted") : t("chat.verbAttached");
 
       // Patient-facing message body is intentionally short — never expose
       // the AI's visual/PDF analysis to the patient. The analysis is sent
@@ -162,11 +162,24 @@ export default function SymptomWizardScreen() {
       // hidden context when generating its reply.
       let messageBody: string;
       if (isPdf) {
-        messageBody = `📎 I ${sourceVerb} a PDF: "${analysis.filename}" (${analysis.pages ?? "?"} pages, ${analysis.sizeKb} KB).`;
+        messageBody = t("chat.pdfMsgEmoji", {
+          verb: sourceVerb,
+          filename: analysis.filename,
+          pages: analysis.pages ?? "?",
+          size: analysis.sizeKb,
+        });
       } else if (isImage) {
-        messageBody = `🖼️ I ${sourceVerb} an image: "${analysis.filename}" (${analysis.sizeKb} KB).`;
+        messageBody = t("chat.imageMsgEmoji", {
+          verb: sourceVerb,
+          filename: analysis.filename,
+          size: analysis.sizeKb,
+        });
       } else {
-        messageBody = `📎 I ${sourceVerb} a file: "${analysis.filename}" (${analysis.sizeKb} KB).`;
+        messageBody = t("chat.fileMsgEmoji", {
+          verb: sourceVerb,
+          filename: analysis.filename,
+          size: analysis.sizeKb,
+        });
       }
 
       // Only inline-persist small images (<= 1.5MB base64) so the viewer has
@@ -220,13 +233,13 @@ export default function SymptomWizardScreen() {
       }
       toast.success(
         isPdf
-          ? `PDF read — ${analysis.pages ?? "?"} pages, ${sizeKb} KB`
+          ? t("chat.pdfReadStat", { pages: analysis.pages ?? "?", size: sizeKb })
           : isImage
-            ? `Image scanned (${sizeKb} KB)`
-            : `${analysis.filename} attached`,
+            ? t("chat.imageScannedStat", { size: sizeKb })
+            : t("chat.fileAttachedStat", { filename: analysis.filename }),
       );
     } catch (e) {
-      toast.error(`Could not attach file: ${(e as Error).message}`);
+      toast.error(t("chat.couldNotAttachWithMsg", { error: (e as Error).message }));
     } finally {
       setAttaching(false);
     }
@@ -259,7 +272,7 @@ export default function SymptomWizardScreen() {
         sourceLabel: "picked",
       });
     } catch (e) {
-      toast.error(`Could not attach file: ${(e as Error).message}`);
+      toast.error(t("chat.couldNotAttachWithMsg", { error: (e as Error).message }));
     }
   }
 
@@ -289,7 +302,7 @@ export default function SymptomWizardScreen() {
           sourceLabel: "pasted",
         });
       };
-      reader.onerror = () => toast.error("Could not read pasted image");
+      reader.onerror = () => toast.error(t("chat.couldNotReadPasteShort"));
       reader.readAsDataURL(file);
     }
     window.addEventListener("paste", onPaste);
@@ -332,7 +345,7 @@ export default function SymptomWizardScreen() {
           dataUrl = await new Promise<string>((resolve, reject) => {
             const r = new FileReader();
             r.onload = () => resolve(r.result as string);
-            r.onerror = () => reject(new Error("Could not read recording"));
+            r.onerror = () => reject(new Error(t("chat.couldNotReadRecordingShort")));
             r.readAsDataURL(blob);
           });
           webRecorderRef.current = null;
@@ -352,7 +365,7 @@ export default function SymptomWizardScreen() {
         setRecordSeconds(0);
 
         if (!dataUrl) {
-          toast.error("Could not capture audio — please try again");
+          toast.error(t("chat.couldNotCaptureFull"));
           return;
         }
 
@@ -361,7 +374,7 @@ export default function SymptomWizardScreen() {
         const transcribingNotice: ChatMessage = {
           id: `transcribing-${Date.now()}`,
           role: "system",
-          content: `Transcribing voice note (${durSec}s)…`,
+          content: t("chat.transcribingNote", { secs: durSec }),
           meta: null,
           createdAt: new Date().toISOString(),
         };
@@ -378,7 +391,7 @@ export default function SymptomWizardScreen() {
         } catch (e) {
           setMessages((prev) => prev.filter((m) => m.id !== transcribingNotice.id));
           setSending(false);
-          toast.error(`Transcription failed: ${(e as Error).message}`);
+          toast.error(t("chat.transcribeFailedWithMsg", { error: (e as Error).message }));
           return;
         }
 
@@ -386,7 +399,7 @@ export default function SymptomWizardScreen() {
 
         if (!transcript) {
           setSending(false);
-          toast.error("Could not understand the recording — try again in a quieter place");
+          toast.error(t("chat.couldNotUnderstandFull"));
           return;
         }
 
@@ -418,9 +431,9 @@ export default function SymptomWizardScreen() {
           setInput((prev) => (prev ? prev + "\n" : "") + transcript);
           setSending(false);
         }
-        toast.success(`Transcribed (${durSec}s)`);
+        toast.success(t("chat.transcribedSecs", { secs: durSec }));
       } catch (e) {
-        toast.error(`Stop failed: ${(e as Error).message}`);
+        toast.error(t("chat.stopFailedWithMsg", { error: (e as Error).message }));
         setRecording(false);
         setRecordSeconds(0);
       }
@@ -431,7 +444,7 @@ export default function SymptomWizardScreen() {
     try {
       if (Platform.OS === "web") {
         if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-          toast.error("Browser does not support microphone recording");
+          toast.error(t("chat.browserNoMicFull"));
           return;
         }
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -452,23 +465,23 @@ export default function SymptomWizardScreen() {
         webRecorderRef.current = { rec, stream, chunks, startedAt: Date.now() };
         startTimer();
         setRecording(true);
-        toast.info("Recording… tap stop when done");
+        toast.info(t("chat.recordingTapFull"));
       } else {
         const perm = await AudioModule.requestRecordingPermissionsAsync();
         if (!perm.granted) {
-          toast.error("Microphone permission denied");
+          toast.error(t("chat.micDeniedFull"));
           return;
         }
         await audioRecorder.prepareToRecordAsync();
         audioRecorder.record();
         startTimer();
         setRecording(true);
-        toast.info("Recording… tap stop when done");
+        toast.info(t("chat.recordingTapFull"));
       }
     } catch (e) {
       setRecording(false);
       stopRecordTimer();
-      toast.error(`Mic unavailable: ${(e as Error).message}`);
+      toast.error(t("chat.micUnavailableWithMsg", { error: (e as Error).message }));
     }
   }
 
@@ -513,7 +526,7 @@ export default function SymptomWizardScreen() {
       try {
         let sid = (params.sessionId as string | undefined) ?? null;
         if (!sid) {
-          const s = await createSession();
+          const s = await createSession(t("chat.newChat"));
           sid = s.id;
         }
         if (cancelled) return;
@@ -573,7 +586,7 @@ export default function SymptomWizardScreen() {
           .concat([res.userMessage, res.assistantMessage]),
       );
       if (res.safety === "suicide") {
-        toast.warning("Crisis support resources have been shared with you.");
+        toast.warning(t("chat.crisisShared"));
       }
     } catch (e) {
       // Roll back the optimistic message and surface the error
@@ -586,20 +599,20 @@ export default function SymptomWizardScreen() {
 
   async function runAnalysis() {
     if (collectedSymptoms.length === 0 || analyzing) {
-      toast.info("Tell me at least one symptom first");
+      toast.info(t("chat.tellSymptomFirst"));
       return;
     }
     setAnalyzing(true);
     await new Promise((r) => setTimeout(r, 800));
     const results = predictDiseases({ symptoms: collectedSymptoms });
     const noteParts: string[] = [];
-    if (duration) noteParts.push(`Duration: ${duration}`);
-    if (severity) noteParts.push(`Severity: ${severity}`);
+    if (duration) noteParts.push(t("chat.notesDuration", { value: duration }));
+    if (severity) noteParts.push(t("chat.notesSeverity", { value: severity }));
     const transcript = messages
       .filter((m) => m.role === "user")
       .map((m) => m.content)
       .join(" | ");
-    if (transcript) noteParts.push(`Patient said: ${transcript}`);
+    if (transcript) noteParts.push(t("chat.notesPatientSaid", { value: transcript }));
     const notes = noteParts.join(" • ");
 
     const isPsych = isPsychDisease(results[0]?.disease ?? "");
@@ -642,7 +655,7 @@ export default function SymptomWizardScreen() {
   }
 
   const currentSessionTitle =
-    sessions.find((s) => s.id === sessionId)?.title || "New chat";
+    sessions.find((s) => s.id === sessionId)?.title || t("chat.newChat");
 
   return (
     <KeyboardAvoidingView
@@ -673,7 +686,7 @@ export default function SymptomWizardScreen() {
                 style={[styles.headerTitle, { color: c.foreground }]}
                 numberOfLines={1}
               >
-                HealthSense AI
+                {t("chat.aiName")}
               </Text>
               <Text
                 style={[styles.headerSub, { color: c.mutedForeground }]}
@@ -693,7 +706,7 @@ export default function SymptomWizardScreen() {
         </TouchableOpacity>
         <TouchableOpacity
           onPress={async () => {
-            const s = await createSession();
+            const s = await createSession(t("chat.newChat"));
             router.replace({
               pathname: "/symptom-wizard",
               params: { sessionId: s.id },
@@ -719,8 +732,7 @@ export default function SymptomWizardScreen() {
             numberOfLines={2}
           >
             <Text style={{ fontFamily: "Inter_700Bold" }}>
-              {collectedSymptoms.length} symptom
-              {collectedSymptoms.length !== 1 ? "s" : ""}:
+              {t("chat.symptomCount", { count: collectedSymptoms.length })}
             </Text>{" "}
             {collectedSymptoms.join(", ")}
           </Text>
@@ -730,7 +742,7 @@ export default function SymptomWizardScreen() {
                 (prev) => new Set([...prev, ...collectedSymptoms]),
               )
             }
-            accessibilityLabel="Clear tracked symptoms"
+            accessibilityLabel={t("chat.clearTracked")}
             hitSlop={8}
           >
             <Feather name="x-circle" size={16} color={c.mutedForeground} />
@@ -760,7 +772,7 @@ export default function SymptomWizardScreen() {
         >
           <Feather name="cpu" size={16} color={c.successForeground} />
           <Text style={[styles.analyzeText, { color: c.successForeground }]}>
-            Analyze My Symptoms ({collectedSymptoms.length})
+            {t("chat.analyzeBtn", { count: collectedSymptoms.length })}
           </Text>
         </TouchableOpacity>
       )}
@@ -768,7 +780,7 @@ export default function SymptomWizardScreen() {
         <View style={[styles.analyzingRow, { backgroundColor: c.card }]}>
           <ActivityIndicator color={c.primary} />
           <Text style={[styles.analyzingText, { color: c.foreground }]}>
-            Running analysis…
+            {t("chat.runningAnalysis")}
           </Text>
         </View>
       )}
@@ -798,10 +810,10 @@ export default function SymptomWizardScreen() {
             }}
           />
           <Text style={{ flex: 1, fontFamily: "Inter_600SemiBold", fontSize: 13, color: c.destructive }}>
-            Recording… {Math.floor(recordSeconds / 60)}:{String(recordSeconds % 60).padStart(2, "0")}
+            {t("chat.recordingTime", { time: `${Math.floor(recordSeconds / 60)}:${String(recordSeconds % 60).padStart(2, "0")}` })}
           </Text>
           <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: c.mutedForeground }}>
-            Tap stop button to finish
+            {t("chat.tapStopBtn")}
           </Text>
         </View>
       )}
@@ -823,7 +835,7 @@ export default function SymptomWizardScreen() {
         >
           <ActivityIndicator size="small" color={c.primary} />
           <Text style={{ flex: 1, fontFamily: "Inter_500Medium", fontSize: 13, color: c.primary }}>
-            Reading file and extracting text…
+            {t("chat.readingFile")}
           </Text>
         </View>
       )}
@@ -842,7 +854,7 @@ export default function SymptomWizardScreen() {
           onPress={handleAttachFile}
           style={[styles.iconBtn, { padding: 8 }]}
           disabled={analyzing || recording || attaching}
-          accessibilityLabel="Attach file"
+          accessibilityLabel={t("chat.attachFile")}
           hitSlop={6}
         >
           <Feather
@@ -855,7 +867,7 @@ export default function SymptomWizardScreen() {
           onPress={handleVoiceToggle}
           style={[styles.iconBtn, { padding: 8 }]}
           disabled={analyzing || attaching}
-          accessibilityLabel={recording ? "Stop recording" : "Record voice"}
+          accessibilityLabel={recording ? t("chat.stopRecording") : t("chat.recordVoice")}
           hitSlop={6}
         >
           <Feather
@@ -875,7 +887,7 @@ export default function SymptomWizardScreen() {
           ]}
           value={input}
           onChangeText={setInput}
-          placeholder="Describe how you're feeling…"
+          placeholder={t("chat.placeholder")}
           placeholderTextColor={c.mutedForeground}
           multiline
           maxLength={500}
@@ -912,6 +924,7 @@ function AttachmentChip({
   isUser: boolean;
 }) {
   const c = useColors();
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const labelColor = isUser ? c.primaryForeground : c.foreground;
   const subColor = isUser ? c.primaryForeground + "BB" : c.mutedForeground;
@@ -922,7 +935,7 @@ function AttachmentChip({
       <>
         <Pressable
           onPress={() => setOpen(true)}
-          accessibilityLabel={`Open image ${attachment.name}`}
+          accessibilityLabel={t("chat.openImageA11y", { name: attachment.name })}
           style={{
             marginBottom: 6,
             borderRadius: 10,
@@ -967,7 +980,7 @@ function AttachmentChip({
             <TouchableOpacity
               onPress={() => setOpen(false)}
               style={{ position: "absolute", top: 30, right: 20, padding: 8, backgroundColor: "#fff2", borderRadius: 20 }}
-              accessibilityLabel="Close image preview"
+              accessibilityLabel={t("chat.closeImagePreview")}
             >
               <Feather name="x" size={22} color="#fff" />
             </TouchableOpacity>
@@ -981,8 +994,8 @@ function AttachmentChip({
   const icon = attachment.kind === "pdf" ? "file-text" : "paperclip";
   const subtitle =
     attachment.kind === "pdf" && attachment.pages !== undefined
-      ? `PDF • ${attachment.pages} page${attachment.pages === 1 ? "" : "s"} • ${attachment.sizeKb} KB`
-      : `${attachment.mimeType || "File"} • ${attachment.sizeKb} KB`;
+      ? t("chat.pdfSubtitle", { count: attachment.pages, pages: attachment.pages, size: attachment.sizeKb })
+      : t("chat.fileSubtitle", { type: attachment.mimeType || t("chat.fileGenericLabel"), size: attachment.sizeKb });
 
   const canOpen = !!attachment.dataUrl;
   return (
@@ -995,7 +1008,7 @@ function AttachmentChip({
           Linking.openURL(attachment.dataUrl).catch(() => {});
         }
       }}
-      accessibilityLabel={`Open ${attachment.name}`}
+      accessibilityLabel={t("chat.openA11y", { name: attachment.name })}
       style={{
         flexDirection: "row",
         alignItems: "center",
@@ -1037,6 +1050,7 @@ function AttachmentChip({
 
 function MessageBubble({ message }: { message: ChatMessage }) {
   const c = useColors();
+  const { t } = useTranslation();
   const isUser = message.role === "user";
   const safety = message.meta?.safety;
   const attachment = message.meta?.attachment ?? null;
@@ -1081,7 +1095,7 @@ function MessageBubble({ message }: { message: ChatMessage }) {
               color={accent}
             />
             <Text style={[styles.safetyTagText, { color: accent }]}>
-              {safety === "suicide" ? "Crisis support" : "Safety reminder"}
+              {safety === "suicide" ? t("chat.crisisSupportTag") : t("chat.safetyReminderTag")}
             </Text>
           </View>
         )}

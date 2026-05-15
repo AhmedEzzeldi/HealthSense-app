@@ -16,6 +16,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
 import { api } from "@/services/api";
 import { useColors } from "@/hooks/useColors";
 import { useToast } from "@/components/Toast";
@@ -55,17 +56,25 @@ export interface HospitalRow {
 type SortKey = "distance" | "rating" | "price";
 type PriceTier = "all" | "free" | "cheap" | "moderate" | "premium";
 
-const PRICE_TIERS: Array<{ key: PriceTier; label: string; max: number; min: number }> = [
-  { key: "all", label: "Any price", min: 0, max: Infinity },
-  { key: "free", label: "Free", min: 0, max: 0 },
-  { key: "cheap", label: "≤100 EGP", min: 1, max: 100 },
-  { key: "moderate", label: "100–250", min: 100, max: 250 },
-  { key: "premium", label: "250+", min: 250, max: Infinity },
+interface PriceTierDef {
+  key: PriceTier;
+  labelKey: string;
+  min: number;
+  max: number;
+}
+
+const PRICE_TIERS: PriceTierDef[] = [
+  { key: "all", labelKey: "hospitals.anyPrice", min: 0, max: Infinity },
+  { key: "free", labelKey: "hospitals.priceFree", min: 0, max: 0 },
+  { key: "cheap", labelKey: "hospitals.priceTier1", min: 1, max: 100 },
+  { key: "moderate", labelKey: "hospitals.priceTier2", min: 100, max: 250 },
+  { key: "premium", labelKey: "hospitals.priceTier3", min: 250, max: Infinity },
 ];
 
 export default function HospitalsScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const toast = useToast();
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;
   const { psych } = useLocalSearchParams<{ psych?: string }>();
@@ -115,7 +124,7 @@ export default function HospitalsScreen() {
         const res = await api.get<{ hospitals: HospitalRow[] }>("/hospitals");
         if (!cancelled) setHospitals(res.hospitals);
       } catch (e) {
-        if (!cancelled) toast.error("Could not load hospitals");
+        if (!cancelled) toast.error(t("hospitals.loadFailed"));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -137,7 +146,7 @@ export default function HospitalsScreen() {
         // Keep whatever city the user already picked (default cairo)
         setCoordsApprox(true);
         if (result.status === "denied") {
-          toast.info("Pick your city below for accurate distances");
+          toast.info(t("hospitals.pickCityHint"));
         }
       }
     })();
@@ -171,7 +180,7 @@ export default function HospitalsScreen() {
     return base
       .map((h) => {
         const distanceKm = haversineKm(coords, { lat: h.lat, lng: h.lng });
-        const open = getOpenStatus(h.schedule, now);
+        const open = getOpenStatus(h.schedule, now, t);
         return { ...h, distanceKm, openStatus: open };
       })
       .filter((h) => {
@@ -208,7 +217,7 @@ export default function HospitalsScreen() {
 
   function callHospital(phone: string | null) {
     if (!phone) {
-      toast.info("No phone number on file");
+      toast.info(t("hospitals.noPhone"));
       return;
     }
     Linking.openURL(`tel:${phone}`);
@@ -268,7 +277,7 @@ export default function HospitalsScreen() {
               ]}
               numberOfLines={1}
             >
-              {statusBadge(item.openStatus)}
+              {statusBadge(item.openStatus, t)}
             </Text>
           </View>
         </View>
@@ -302,8 +311,8 @@ export default function HospitalsScreen() {
             <Feather name="dollar-sign" size={11} color={c.foreground} />
             <Text style={[styles.pillText, { color: c.foreground }]}>
               {item.reservationFee === 0
-                ? "Free"
-                : `${item.reservationFee} EGP`}
+                ? t("hospitals.priceFree")
+                : `${item.reservationFee} ${t("hospitals.egp")}`}
             </Text>
           </View>
         </View>
@@ -327,7 +336,7 @@ export default function HospitalsScreen() {
           ))}
           {item.specialties.length > 3 && (
             <Text style={[styles.specialtyMore, { color: c.mutedForeground }]}>
-              +{item.specialties.length - 3} more
+              +{item.specialties.length - 3} {t("common.more")}
             </Text>
           )}
         </View>
@@ -339,7 +348,7 @@ export default function HospitalsScreen() {
           >
             <Feather name="phone" size={14} color={c.primaryForeground} />
             <Text style={[styles.actionText, { color: c.primaryForeground }]}>
-              Call
+              {t("hospitals.call")}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -351,7 +360,7 @@ export default function HospitalsScreen() {
           >
             <Feather name="navigation-2" size={14} color={c.foreground} />
             <Text style={[styles.actionText, { color: c.foreground }]}>
-              Directions
+              {t("hospitals.directions")}
             </Text>
           </TouchableOpacity>
         </View>
@@ -379,7 +388,7 @@ export default function HospitalsScreen() {
           <Feather name="arrow-left" size={22} color={c.foreground} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: c.foreground }]} numberOfLines={1}>
-          {psychOnly ? "Psychiatric Hospitals" : "Nearby Hospitals"}
+          {psychOnly ? t("hospitals.psychTitle") : t("hospitals.nearbyTitle")}
         </Text>
         <View style={{ width: 30 }} />
       </View>
@@ -393,7 +402,7 @@ export default function HospitalsScreen() {
         }]}>
           <Feather name="heart" size={14} color={c.secondary} />
           <Text style={{ flex: 1, fontSize: 12, fontFamily: "Inter_500Medium", color: c.foreground, lineHeight: 17 }}>
-            Showing hospitals with mental-health specialties.
+            {t("hospitals.psychInfo")}
           </Text>
           <TouchableOpacity onPress={() => router.replace("/hospitals")} hitSlop={6}>
             <Feather name="x" size={14} color={c.mutedForeground} />
@@ -411,7 +420,7 @@ export default function HospitalsScreen() {
           <Feather name="search" size={16} color={c.mutedForeground} />
           <TextInput
             style={[styles.searchInput, { color: c.foreground }]}
-            placeholder="Search by name, area or specialty..."
+            placeholder={t("hospitals.searchPh")}
             placeholderTextColor={c.mutedForeground}
             value={search}
             onChangeText={setSearch}
@@ -426,7 +435,7 @@ export default function HospitalsScreen() {
         <View style={styles.filterRow}>
           <FilterPill
             active={openOnly}
-            label="Open now"
+            label={t("hospitals.openNow")}
             icon="clock"
             onPress={() => setOpenOnly((v) => !v)}
           />
@@ -464,7 +473,7 @@ export default function HospitalsScreen() {
                     { color: active ? c.primaryForeground : c.foreground },
                   ]}
                 >
-                  {tier.label}
+                  {t(tier.labelKey)}
                 </Text>
               </TouchableOpacity>
             );
@@ -478,7 +487,7 @@ export default function HospitalsScreen() {
         >
           {[0, 3, 4, 4.5].map((r) => {
             const active = minRating === r;
-            const label = r === 0 ? "Any rating" : `${r}★+`;
+            const label = r === 0 ? t("hospitals.anyRating") : `${r}★+`;
             return (
               <TouchableOpacity
                 key={r}
@@ -513,7 +522,7 @@ export default function HospitalsScreen() {
           <View style={[styles.locationBanner, { backgroundColor: c.warning + "15", borderColor: c.warning }]}>
             <Feather name="map-pin" size={13} color={c.warning} />
             <Text style={[styles.locationBannerText, { color: c.warning }]} numberOfLines={2}>
-              Distances are estimated from a city centre — pick your city or enable GPS for exact results.
+              {t("hospitals.distanceHint")}
             </Text>
           </View>
         )}
@@ -563,7 +572,7 @@ export default function HospitalsScreen() {
           }}>
             <Feather name="map-pin" size={14} color={c.mutedForeground} />
             <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: c.mutedForeground }}>
-              City
+              {t("hospitals.city")}
             </Text>
             <View style={{ flex: 1 }}>
               <Picker
@@ -575,7 +584,7 @@ export default function HospitalsScreen() {
                 dropdownIconColor={c.mutedForeground}
                 mode="dropdown"
               >
-                <Picker.Item label="All cities" value="__all__" />
+                <Picker.Item label={t("hospitals.allCities")} value="__all__" />
                 {governorates.map((g) => (
                   <Picker.Item key={g} label={g} value={g} />
                 ))}
@@ -602,7 +611,7 @@ export default function HospitalsScreen() {
             <View style={styles.emptyState}>
               <Feather name="search" size={36} color={c.border} />
               <Text style={[styles.emptyText, { color: c.mutedForeground }]}>
-                No hospitals match your filters
+                {t("hospitals.noMatch")}
               </Text>
             </View>
           }
@@ -655,14 +664,15 @@ function FilterPill({
   );
 }
 
-const SORT_OPTIONS: Array<{ key: SortKey; label: string; icon: keyof typeof Feather.glyphMap }> = [
-  { key: "distance", label: "Closest", icon: "navigation" },
-  { key: "rating", label: "Top rated", icon: "star" },
-  { key: "price", label: "Cheapest", icon: "dollar-sign" },
+const SORT_OPTIONS: Array<{ key: SortKey; labelKey: string; icon: keyof typeof Feather.glyphMap }> = [
+  { key: "distance", labelKey: "hospitals.sortClosest", icon: "navigation" },
+  { key: "rating", labelKey: "hospitals.sortTopRated", icon: "star" },
+  { key: "price", labelKey: "hospitals.sortCheapest", icon: "dollar-sign" },
 ];
 
 function SortPill({ value, onChange }: { value: SortKey; onChange: (v: SortKey) => void }) {
   const c = useColors();
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const current = SORT_OPTIONS.find((o) => o.key === value)!;
   return (
@@ -676,7 +686,7 @@ function SortPill({ value, onChange }: { value: SortKey; onChange: (v: SortKey) 
       >
         <Feather name={current.icon} size={12} color={c.primary} />
         <Text style={[styles.filterPillText, { color: c.foreground }]}>
-          {current.label}
+          {t(current.labelKey)}
         </Text>
         <Feather name="chevron-down" size={12} color={c.mutedForeground} />
       </TouchableOpacity>
@@ -713,7 +723,7 @@ function SortPill({ value, onChange }: { value: SortKey; onChange: (v: SortKey) 
                   },
                 ]}
               >
-                {o.label}
+                {t(o.labelKey)}
               </Text>
             </TouchableOpacity>
           ))}

@@ -10,7 +10,7 @@ import { router, Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import * as Notifications from "expo-notifications";
 import React, { useEffect, useRef } from "react";
-import { Platform, StatusBar, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Platform, StatusBar, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -152,6 +152,26 @@ function RootLayoutNav() {
   );
 }
 
+const loadingStyles = StyleSheet.create({
+  container: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#F7F9FC",
+    gap: 12,
+  },
+  logoCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: "#0077CC",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  logoText: { color: "#fff", fontSize: 36, fontWeight: "700" },
+  brand: { color: "#0077CC", fontSize: 20, fontWeight: "600", marginTop: 4 },
+});
+
 const webStyles = StyleSheet.create({
   outer: {
     flex: 1,
@@ -181,7 +201,17 @@ export default function RootLayout() {
     }
   }, [fontsLoaded, fontError]);
 
-  if (!fontsLoaded && !fontError) return null;
+  if (!fontsLoaded && !fontError) {
+    return (
+      <View style={loadingStyles.container}>
+        <View style={loadingStyles.logoCircle}>
+          <Text style={loadingStyles.logoText}>H</Text>
+        </View>
+        <Text style={loadingStyles.brand}>HealthSense</Text>
+        <ActivityIndicator size="large" color="#0077CC" style={{ marginTop: 18 }} />
+      </View>
+    );
+  }
 
   return (
     <SafeAreaProvider>

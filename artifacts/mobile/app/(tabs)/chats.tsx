@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
 import { useChat } from "@/context/ChatContext";
 import { useColors } from "@/hooks/useColors";
 import { useToast } from "@/components/Toast";
@@ -18,6 +19,7 @@ import { confirm } from "@/utils/confirm";
 export default function ChatsScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;
   const { sessions, refreshSessions, deleteSession, createSession } = useChat();
@@ -28,7 +30,7 @@ export default function ChatsScreen() {
 
   async function startNew() {
     try {
-      const s = await createSession();
+      const s = await createSession(t("chat.newChat"));
       router.replace({ pathname: "/symptom-wizard", params: { sessionId: s.id } });
     } catch (e) {
       toast.error((e as Error).message);
@@ -37,16 +39,16 @@ export default function ChatsScreen() {
 
   async function handleDelete(id: string, title: string) {
     const ok = await confirm({
-      title: "Delete Conversation",
-      message: `Delete "${title}"? This will remove all messages in this conversation.`,
+      title: t("chats.deleteConvo"),
+      message: t("chats.deleteConvoMsg", { title }),
       destructive: true,
       icon: "trash-2",
-      confirmText: "Delete",
+      confirmText: t("common.delete"),
     });
     if (!ok) return;
     try {
       await deleteSession(id);
-      toast.success("Conversation deleted");
+      toast.success(t("chats.convoDeleted"));
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -66,7 +68,7 @@ export default function ChatsScreen() {
       >
         <View style={{ width: 30 }} />
         <Text style={[styles.title, { color: c.foreground }]} numberOfLines={1}>
-          My Conversations
+          {t("chats.myConversations")}
         </Text>
         <TouchableOpacity onPress={startNew} hitSlop={8} style={{ width: 30, alignItems: "flex-end" }}>
           <Feather name="plus" size={22} color={c.primary} />
@@ -100,7 +102,7 @@ export default function ChatsScreen() {
                 {item.title}
               </Text>
               <Text style={[styles.rowMeta, { color: c.mutedForeground }]}>
-                {new Date(item.updatedAt).toLocaleString()}
+                {new Date(item.updatedAt).toLocaleString(i18n.language === "ar" ? "ar-EG" : "en-US")}
               </Text>
             </View>
             <TouchableOpacity
@@ -115,17 +117,17 @@ export default function ChatsScreen() {
           <View style={styles.empty}>
             <Feather name="message-square" size={42} color={c.border} />
             <Text style={[styles.emptyTitle, { color: c.foreground }]}>
-              No conversations yet
+              {t("chats.noConvos")}
             </Text>
             <Text style={[styles.emptySub, { color: c.mutedForeground }]}>
-              Start a new chat to describe your symptoms.
+              {t("chats.noConvosSub")}
             </Text>
             <TouchableOpacity
               style={[styles.startBtn, { backgroundColor: c.primary }]}
               onPress={startNew}
             >
               <Text style={[styles.startBtnText, { color: c.primaryForeground }]}>
-                New Conversation
+                {t("chats.newConvo")}
               </Text>
             </TouchableOpacity>
           </View>
