@@ -576,7 +576,7 @@ function ToggleRow({
         thumbColor={value ? c.primary : c.mutedForeground}
         style={[
           styles.consentSwitch,
-          isRTL && { transform: [{ scaleX: -1 }] },
+          { direction: isRTL ? "rtl" : "ltr" },
         ]}
       />
     </View>
