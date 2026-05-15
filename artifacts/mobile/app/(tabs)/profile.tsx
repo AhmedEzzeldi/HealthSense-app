@@ -330,46 +330,40 @@ export default function ProfileScreen() {
         </View>
       </Section>
 
-      <Section title={t("profile.accessibility")}>
-        {user.role !== "admin" && (
-          <>
-            <ToggleRow
-              icon="volume-2"
-              label={t("profile.screenReader")}
-              sub={t("profile.screenReaderHint")}
-              value={settings.screenReaderEnabled}
-              onChange={(v) => update({ screenReaderEnabled: v })}
-            />
-            <View style={[styles.divider, { backgroundColor: c.border }]} />
-          </>
-        )}
-        <TouchableOpacity
-          style={[styles.consentRow, { flexDirection: isRTLLanguage(settings.language) ? "row-reverse" : "row" }]}
-          onPress={() => update({ hasCompletedTour: false })}
-          accessibilityRole="button"
-        >
-          <Feather name="play-circle" size={16} color={c.mutedForeground} />
-          <View style={{ flex: 1 }}>
-            <Text
-              style={[
-                styles.consentLabel,
-                {
-                  color: c.foreground,
-                  textAlign: isRTLLanguage(settings.language) ? "right" : "left",
-                  writingDirection: isRTLLanguage(settings.language) ? "rtl" : "ltr",
-                },
-              ]}
-            >
-              {t("profile.aboutTour")}
-            </Text>
-          </View>
-          <Feather
-            name={isRTLLanguage(settings.language) ? "chevron-left" : "chevron-right"}
-            size={18}
-            color={c.mutedForeground}
+      {user.role !== "admin" && (
+        <Section title={t("profile.accessibility")}>
+          <ToggleRow
+            icon="volume-2"
+            label={t("profile.screenReader")}
+            sub={t("profile.screenReaderHint")}
+            value={settings.screenReaderEnabled}
+            onChange={(v) => update({ screenReaderEnabled: v })}
           />
-        </TouchableOpacity>
-      </Section>
+          <View style={[styles.divider, { backgroundColor: c.border }]} />
+          <TouchableOpacity
+            style={styles.consentRow}
+            onPress={() => update({ hasCompletedTour: false })}
+            accessibilityRole="button"
+          >
+            <Feather name="play-circle" size={16} color={c.mutedForeground} />
+            <View style={{ flex: 1 }}>
+              <Text
+                style={[
+                  styles.consentLabel,
+                  {
+                    color: c.foreground,
+                    textAlign: isRTLLanguage(settings.language) ? "right" : "left",
+                    writingDirection: isRTLLanguage(settings.language) ? "rtl" : "ltr",
+                  },
+                ]}
+              >
+                {t("profile.aboutTour")}
+              </Text>
+            </View>
+            <Feather name="chevron-right" size={18} color={c.mutedForeground} />
+          </TouchableOpacity>
+        </Section>
+      )}
 
       <Section title={t("profile.notifications")}>
         <ToggleRow
@@ -564,9 +558,9 @@ function ToggleRow({
   const align = isRTL ? "right" : "left";
   const dir = isRTL ? "rtl" : "ltr";
   return (
-    <View style={[styles.consentRow, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
+    <View style={styles.consentRow}>
       <View style={styles.consentTextCol}>
-        <View style={[styles.consentTitleRow, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
+        <View style={styles.consentTitleRow}>
           <Feather name={icon} size={16} color={c.primary} />
           <Text
             style={[
