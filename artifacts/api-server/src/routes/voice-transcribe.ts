@@ -9,15 +9,13 @@ const openai = new OpenAI({
   baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
 });
 
-// IMPORTANT: do NOT prime the model with a long list of medical terms — that
-// biases it toward inserting symptoms the patient never said. Health apps
-// require strict verbatim accuracy. Transcribe exactly what was spoken.
-const MEDICAL_PROMPT =
-  "Transcribe verbatim. Output only the words the speaker actually said — " +
-  "do not paraphrase, do not summarize, do not add or infer any words, " +
-  "symptoms, or context that were not spoken. If a word is unclear, write " +
-  "your best guess of that single word; never invent additional content. " +
-  "Preserve the speaker's own phrasing and language.";
+// NOTE: the OpenAI transcription `prompt` parameter is treated as PRECEDING
+// CONTEXT for the audio (a vocabulary hint / continuation seed), NOT as a
+// system instruction. Putting "Transcribe verbatim, do not add..." here makes
+// the model interpret those words as if the patient said them, producing
+// empty or garbled transcripts. We deliberately send NO prompt — the model
+// is verbatim by default. Hallucinated medical terms are prevented simply by
+// not priming with a medical vocabulary list.
 
 function extFromMime(mime: string, fallback = "webm"): string {
   if (!mime) return fallback;
@@ -61,15 +59,19 @@ router.post("/transcribe", async (req: Request, res: Response) => {
       file,
       model: "gpt-4o-mini-transcribe",
       response_format: "json",
-      prompt: MEDICAL_PROMPT,
       ...(language ? { language } : {}),
       temperature: 0,
     });
 
     const text = (result.text ?? "").trim();
+    req.log?.info?.(
+      { mime: inferredMime, sizeKb: Math.round(buf.length / 1024), textLen: text.length },
+      "voice transcription result",
+    );
     if (!text) {
       return res.status(422).json({
-        error: "Could not understand the recording — please try again in a quieter place.",
+        error:
+          "The recording came back empty. Please speak a bit louder and try again — make sure the mic is on.",
       });
     }
 
