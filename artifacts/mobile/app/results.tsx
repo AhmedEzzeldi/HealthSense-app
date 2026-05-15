@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useHistory } from "@/context/HistoryContext";
+import { useToast } from "@/components/Toast";
 import { ConfidenceBadge } from "@/components/ConfidenceBadge";
 import { UrgencyBanner } from "@/components/UrgencyBanner";
 import { AppButton } from "@/components/AppButton";
@@ -28,6 +29,7 @@ export default function ResultsScreen() {
   const { recordId, inline, psych } = useLocalSearchParams<{ recordId?: string; inline?: string; psych?: string }>();
   const { records } = useHistory();
   const { settings } = useSettings();
+  const toast = useToast();
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;
   const [speaking, setSpeaking] = useState(false);
   const isPsych = psych === "1";
@@ -70,7 +72,25 @@ export default function ResultsScreen() {
         setSpeaking(false);
         return;
       }
-      const lang = settings.language === "ar" ? "ar" : "en";
+      const lang = settings.language === "ar" ? "ar-SA" : "en-US";
+      const isArabic = lang.startsWith("ar");
+      let voiceURI: string | null = null;
+      if (Platform.OS === "web" && typeof window !== "undefined" && window.speechSynthesis) {
+        const voices = window.speechSynthesis.getVoices() || [];
+        const prefix = lang.split("-")[0]!.toLowerCase();
+        const match =
+          voices.find((v) => v.lang?.toLowerCase() === lang.toLowerCase()) ||
+          voices.find((v) => v.lang?.toLowerCase().startsWith(prefix));
+        if (!match) {
+          if (isArabic) {
+            toast.error(t("a11y.noArabicVoice"));
+          } else {
+            toast.error(t("a11y.noEnglishVoice"));
+          }
+          return;
+        }
+        voiceURI = match.voiceURI;
+      }
       const lines: string[] = [];
       lines.push(t("results.ttsAnalysisBasedOn", { count: symptoms.length, list: symptoms.join(", ") }));
       lines.push(t("results.ttsUrgencyLevel", { level: highestUrgency }));
@@ -83,6 +103,7 @@ export default function ResultsScreen() {
       setSpeaking(true);
       Speech.speak(lines.join(". "), {
         language: lang,
+        ...(voiceURI ? { voice: voiceURI } : {}),
         onDone: () => setSpeaking(false),
         onStopped: () => setSpeaking(false),
         onError: () => setSpeaking(false),

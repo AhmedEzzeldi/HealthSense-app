@@ -127,7 +127,10 @@ export default function PatientDetailScreen() {
   const [printing, setPrinting] = useState(false);
 
   useEffect(() => {
-    if (!params.patientId) return;
+    if (!params.patientId) {
+      setLoading(false);
+      return;
+    }
     (async () => {
       try {
         const res = await api.get<{ patient: PatientUser; records: HistoryRecord[] }>(
@@ -170,12 +173,43 @@ export default function PatientDetailScreen() {
     }
   }
 
-  if (loading || !patient) {
+  if (loading) {
     return (
       <View
         style={[styles.flex, { alignItems: "center", justifyContent: "center", backgroundColor: c.background }]}
       >
         <ActivityIndicator color={c.secondary} />
+      </View>
+    );
+  }
+
+  if (!patient) {
+    return (
+      <View style={[styles.flex, { backgroundColor: c.background }]}>
+        <View
+          style={[
+            styles.header,
+            {
+              paddingTop: insets.top + topPaddingWeb + 12,
+              backgroundColor: c.background,
+              borderBottomColor: c.border,
+            },
+          ]}
+        >
+          <TouchableOpacity onPress={() => router.back()} hitSlop={8} style={{ width: 30 }}>
+            <Feather name="arrow-left" size={22} color={c.foreground} />
+          </TouchableOpacity>
+          <Text style={[styles.title, { color: c.foreground }]} numberOfLines={1}>
+            {t("doctor.patientHistory")}
+          </Text>
+          <View style={{ width: 30 }} />
+        </View>
+        <View style={[styles.center, { paddingHorizontal: 24 }]}>
+          <Feather name="user-x" size={48} color={c.border} />
+          <Text style={[styles.empty, { color: c.mutedForeground, paddingTop: 12 }]}>
+            {t("doctor.noPatientSelected")}
+          </Text>
+        </View>
       </View>
     );
   }
@@ -264,7 +298,13 @@ export default function PatientDetailScreen() {
                           },
                         ]}
                       >
-                        {top.urgencyLevel}
+                        {t(
+                          top.urgencyLevel === "urgent"
+                            ? "history.urgent"
+                            : top.urgencyLevel === "advice"
+                              ? "history.seekAdvice"
+                              : "history.monitor",
+                        )}
                       </Text>
                     </View>
                   )}
@@ -293,6 +333,7 @@ export default function PatientDetailScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center" },
   header: {
     flexDirection: "row",
     alignItems: "center",

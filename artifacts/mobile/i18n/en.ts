@@ -420,6 +420,7 @@ const en = {
     couldNotLoadPatient: "Could not load patient",
     pdfSaved: "PDF saved: {{uri}}",
     noPatients: "No patients yet.",
+    noPatientSelected: "No patient selected. Please open a patient from your list.",
     noDiagnoses: "No diagnoses on record.",
     dobLabel: "DOB: {{date}}",
     reportTitle: "HealthSense Report — {{name}}",
@@ -617,6 +618,8 @@ const en = {
     readNothing: "There is no content to read on this screen.",
     noArabicVoice:
       "Your browser has no Arabic voice installed, so the page can't be read aloud in Arabic. Install an Arabic system voice or open the app in a browser that supports Arabic speech.",
+    noEnglishVoice:
+      "Your browser has no English voice installed, so the page can't be read aloud. Please install an English system voice.",
     homeSummary:
       "Home screen. Welcome to HealthSense. Quick actions: start a new symptom check, view your appointments, browse history, or find nearby hospitals.",
     adminHomeSummary:

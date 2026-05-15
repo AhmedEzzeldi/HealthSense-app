@@ -6,6 +6,7 @@ import React, {
   useState,
 } from "react";
 import { useFocusEffect } from "expo-router";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "@/context/AuthContext";
 
 interface ScreenReaderContextValue {
@@ -60,7 +61,9 @@ export function useScreenReaderContext(): ScreenReaderContextValue {
 export function useReadable(text: string | (() => string), deps: unknown[] = []) {
   const { setText, clear } = useScreenReaderContext();
   const { user } = useAuth();
+  const { i18n } = useTranslation();
   const isAdmin = user?.role === "admin";
+  const lang = i18n.language;
   useFocusEffect(
     useCallback(() => {
       if (isAdmin) {
@@ -71,6 +74,6 @@ export function useReadable(text: string | (() => string), deps: unknown[] = [])
       setText(value);
       return () => clear();
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isAdmin, ...deps]),
+    }, [isAdmin, lang, ...deps]),
   );
 }
