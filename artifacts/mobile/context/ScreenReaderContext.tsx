@@ -2,10 +2,10 @@ import React, {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useState,
 } from "react";
+import { useFocusEffect } from "expo-router";
 
 interface ScreenReaderContextValue {
   text: string;
@@ -48,15 +48,22 @@ export function useScreenReaderContext(): ScreenReaderContextValue {
 
 /**
  * Register the text the floating Screen Reader FAB should narrate while the
- * calling screen is mounted. Pass a concise summary (title + key items) — the
+ * calling screen is focused. Pass a concise summary (title + key items) — the
  * FAB will speak it via expo-speech in the user's current language.
+ *
+ * Uses `useFocusEffect` instead of `useEffect` because expo-router tab
+ * screens stay mounted when you switch tabs, so a plain mount-effect would
+ * never re-register the home tab's text after the user visits another tab
+ * and comes back. With focus-effect, the active screen always wins.
  */
 export function useReadable(text: string | (() => string), deps: unknown[] = []) {
   const { setText, clear } = useScreenReaderContext();
-  useEffect(() => {
-    const value = typeof text === "function" ? text() : text;
-    setText(value);
-    return () => clear();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+  useFocusEffect(
+    useCallback(() => {
+      const value = typeof text === "function" ? text() : text;
+      setText(value);
+      return () => clear();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, deps),
+  );
 }
