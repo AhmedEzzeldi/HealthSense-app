@@ -18,6 +18,7 @@ import {
   hospitalsTable,
 } from "@workspace/db";
 import { randomId } from "../lib/id";
+import { normalizePhone } from "./auth";
 
 const router: IRouter = Router();
 
@@ -308,6 +309,21 @@ router.post("/doctors", async (req, res) => {
   if (dupe.length) {
     return res.status(409).json({ error: "Email already registered" });
   }
+  // Phone uniqueness — same rule as patient registration. We compare on
+  // a normalized form so formatting differences ("+20 100..." vs
+  // "+20100...") don't slip past the check.
+  let normalizedPhone: string | null = null;
+  if (phone && String(phone).trim()) {
+    normalizedPhone = normalizePhone(String(phone));
+    const phoneDupes = await db
+      .select({ id: usersTable.id })
+      .from(usersTable)
+      .where(eq(usersTable.phone, normalizedPhone))
+      .limit(1);
+    if (phoneDupes.length) {
+      return res.status(409).json({ error: "Phone number already registered" });
+    }
+  }
 
   let clinic = null as null | typeof clinicsTable.$inferSelect;
   if (clinicId) {
@@ -337,7 +353,7 @@ router.post("/doctors", async (req, res) => {
         passwordHash: String(password),
         role: "doctor",
         status: "active",
-        phone: phone ? String(phone) : null,
+        phone: normalizedPhone,
         consentForHistory: true,
         consentForResearch: false,
       });

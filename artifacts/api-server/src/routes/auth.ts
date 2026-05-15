@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import {
   db,
   usersTable,
@@ -235,6 +235,39 @@ router.post("/google", async (req, res) => {
   }
 });
 
+// Phone normalization shared by /register, /profile/:id, and the admin
+// doctor-create route. We strip every character that isn't a digit or a
+// leading "+", so "+20 100 123 4567", "+20-100-123-4567", and
+// "+201001234567" all collapse to the same canonical form. This is what
+// we both store in the DB and compare against for duplicate detection,
+// so formatting differences can't slip past the uniqueness check.
+export function normalizePhone(raw: unknown): string {
+  const s = String(raw ?? "").trim();
+  if (!s) return "";
+  const hasPlus = s.startsWith("+");
+  const digits = s.replace(/\D+/g, "");
+  return hasPlus ? `+${digits}` : digits;
+}
+
+// Returns true if another user already owns this phone number. The
+// optional `excludeUserId` lets the profile-update path ignore the
+// user's own row so re-saving an unchanged number is a no-op success.
+export async function isPhoneTaken(
+  normalized: string,
+  excludeUserId?: string,
+): Promise<boolean> {
+  if (!normalized) return false;
+  const where = excludeUserId
+    ? and(eq(usersTable.phone, normalized), ne(usersTable.id, excludeUserId))
+    : eq(usersTable.phone, normalized);
+  const rows = await db
+    .select({ id: usersTable.id })
+    .from(usersTable)
+    .where(where)
+    .limit(1);
+  return rows.length > 0;
+}
+
 router.post("/register", async (req, res) => {
   const { name, email, password, phone, dateOfBirth, gender } = req.body || {};
   if (!name || !email || !password) {
@@ -245,6 +278,7 @@ router.post("/register", async (req, res) => {
     return res.status(400).json({ error: "Phone number is required" });
   }
   const lowerEmail = String(email).toLowerCase();
+  const normalizedPhone = normalizePhone(phone);
   const existing = await db
     .select()
     .from(usersTable)
@@ -252,6 +286,13 @@ router.post("/register", async (req, res) => {
     .limit(1);
   if (existing.length) {
     return res.status(409).json({ error: "Email already registered" });
+  }
+  // Phone uniqueness — same number cannot back two accounts because the
+  // forgot-password OTP flow keys on phone. We compare on a normalized
+  // form (digits + leading "+"), so "+20 100 123 4567" collides with
+  // "+201001234567". The user is asked to change the number to proceed.
+  if (await isPhoneTaken(normalizedPhone)) {
+    return res.status(409).json({ error: "Phone number already registered" });
   }
   const id = randomId("usr");
   const newUserRows = await db
@@ -263,7 +304,7 @@ router.post("/register", async (req, res) => {
       passwordHash: String(password),
       role: "patient",
       status: "active",
-      phone: phone ? String(phone) : null,
+      phone: normalizedPhone,
       dateOfBirth: dateOfBirth ? String(dateOfBirth) : null,
       gender: gender ? String(gender) : null,
       consentForHistory: true,
@@ -286,11 +327,26 @@ router.patch("/profile/:id", async (req, res) => {
   const { id } = req.params;
   const { name, phone, dateOfBirth, gender, consentForHistory, consentForResearch } =
     req.body || {};
+  // If the user is changing their phone number, enforce the same
+  // uniqueness rule we apply at registration. Excluding their own row
+  // means re-saving the unchanged value is always a no-op success.
+  let phoneUpdate: { phone: string | null } | undefined;
+  if (phone !== undefined) {
+    const trimmed = phone ? String(phone).trim() : "";
+    if (!trimmed) {
+      return res.status(400).json({ error: "Phone number is required" });
+    }
+    const normalized = normalizePhone(trimmed);
+    if (await isPhoneTaken(normalized, id)) {
+      return res.status(409).json({ error: "Phone number already registered" });
+    }
+    phoneUpdate = { phone: normalized };
+  }
   const updated = await db
     .update(usersTable)
     .set({
       ...(name !== undefined ? { name: String(name) } : {}),
-      ...(phone !== undefined ? { phone: phone ? String(phone) : null } : {}),
+      ...(phoneUpdate ?? {}),
       ...(dateOfBirth !== undefined
         ? { dateOfBirth: dateOfBirth ? String(dateOfBirth) : null }
         : {}),
@@ -346,10 +402,6 @@ function isRateLimited(key: string): boolean {
 function pruneResetStore(): void {
   const now = Date.now();
   for (const [k, v] of resetStore) if (v.expiresAt < now) resetStore.delete(k);
-}
-
-function normalizePhone(p: string): string {
-  return String(p).replace(/[\s\-()]/g, "");
 }
 
 router.post("/forgot-password/request", async (req, res) => {
