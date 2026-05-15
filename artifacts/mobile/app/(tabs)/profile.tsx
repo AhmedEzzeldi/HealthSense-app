@@ -545,13 +545,17 @@ function ToggleRow({
     <View style={styles.consentRow}>
       <View style={styles.consentTextCol}>
         <View style={styles.consentTitleRow}>
-          <Feather name={icon} size={14} color={c.mutedForeground} />
+          <Feather name={icon} size={16} color={c.primary} />
           <Text
             style={[
               styles.consentLabel,
-              { color: c.foreground, textAlign: align, writingDirection: dir },
+              {
+                color: c.foreground,
+                textAlign: align,
+                writingDirection: dir,
+                flex: 1,
+              },
             ]}
-            numberOfLines={1}
           >
             {label}
           </Text>

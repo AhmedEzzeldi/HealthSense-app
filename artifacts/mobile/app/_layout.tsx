@@ -98,24 +98,32 @@ function RootLayoutNav() {
     registerConfirm(confirmFn);
   }, [confirmFn]);
 
+  // We only want to navigate on AUTH STATE TRANSITIONS (null↔user), not on
+  // every user-object update. Without this guard, any in-place user mutation
+  // (e.g. toggling a consent switch in Profile, which calls setUser with the
+  // updated user) would force `router.replace("/(tabs)")` and kick the user
+  // back to the home tab.
+  const lastUserId = useRef<string | null>(null);
+  const lastRole = useRef<string | null>(null);
   useEffect(() => {
     if (isLoading) return;
-    if (!user && !hasNavigated.current) {
+    const currentId = user?.id ?? null;
+    const currentRole = user?.role ?? null;
+    if (currentId === lastUserId.current && currentRole === lastRole.current) {
+      return; // same identity, nothing to do (e.g. profile field update)
+    }
+    lastUserId.current = currentId;
+    lastRole.current = currentRole;
+    if (!user) {
       hasNavigated.current = true;
       router.replace("/(auth)/login");
       return;
     }
-    if (user) {
-      hasNavigated.current = false;
-      // Route by role. Patients/admins get the main tabs; doctors get the
-      // doctor stack. Without an explicit replace here, sign-in succeeds
-      // but the user sits on the login screen with the spinner gone — the
-      // root cause of the "stuck loading" complaint.
-      if (user.role === "doctor") {
-        router.replace("/(doctor)/appointments");
-      } else {
-        router.replace("/(tabs)");
-      }
+    hasNavigated.current = false;
+    if (user.role === "doctor") {
+      router.replace("/(doctor)/appointments");
+    } else {
+      router.replace("/(tabs)");
     }
   }, [user, isLoading]);
 
