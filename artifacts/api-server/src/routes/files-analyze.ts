@@ -8,15 +8,25 @@ const openai = new OpenAI({
   baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
 });
 
+// Internal-only description that becomes hidden context for the chat
+// assistant. Always written in English so downstream LLM prompts stay
+// consistent — the assistant translates findings into the patient's language.
+// Multilingual content in the image (Arabic prescription, Chinese lab values,
+// Spanish discharge summary, etc.) MUST be transliterated/translated so the
+// information is captured regardless of the source language.
 const VISION_PROMPT =
   "You are a medical screening assistant. The image was uploaded by a patient " +
   "as part of a symptom description. Describe what you see and any visible " +
   "medical clues — skin condition (rash, lesion, swelling, color, distribution), " +
   "wound, X-ray / scan finding, lab report values, prescription text, body part " +
   "appearance, or visible symptoms. Be specific and concise (3–6 sentences). " +
+  "If the image contains text in any language (Arabic, Chinese, Hindi, Spanish, " +
+  "French, etc.), translate the medically relevant text into English and include " +
+  "the original term in parentheses when useful. " +
   "If the image does not appear to be medically relevant, say so plainly. " +
   "Never give a definitive diagnosis — describe findings and suggest what they " +
-  "might indicate.";
+  "might indicate. Write the entire response in English regardless of the " +
+  "image's source language.";
 
 interface AnalyzeBody {
   filename?: string;
