@@ -2,6 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
+  I18nManager,
   Platform,
   ScrollView,
   StyleSheet,
@@ -537,23 +538,49 @@ function ToggleRow({
   onChange: (val: boolean) => void;
 }) {
   const c = useColors();
+  const isRTL = I18nManager.isRTL;
   return (
     <View style={styles.consentRow}>
-      <Feather name={icon} size={16} color={c.mutedForeground} />
-      <View style={{ flex: 1 }}>
-        <Text style={[styles.consentLabel, { color: c.foreground }]}>
+      <Feather
+        name={icon}
+        size={16}
+        color={c.mutedForeground}
+        style={styles.consentIcon}
+      />
+      <View style={styles.consentTextCol}>
+        <Text
+          style={[
+            styles.consentLabel,
+            {
+              color: c.foreground,
+              textAlign: isRTL ? "right" : "left",
+              writingDirection: isRTL ? "rtl" : "ltr",
+            },
+          ]}
+        >
           {label}
         </Text>
-        <Text style={[styles.consentSub, { color: c.mutedForeground }]}>
+        <Text
+          style={[
+            styles.consentSub,
+            {
+              color: c.mutedForeground,
+              textAlign: isRTL ? "right" : "left",
+              writingDirection: isRTL ? "rtl" : "ltr",
+            },
+          ]}
+        >
           {sub}
         </Text>
       </View>
-      <Switch
-        value={value}
-        onValueChange={onChange}
-        trackColor={{ false: c.border, true: c.primary + "80" }}
-        thumbColor={value ? c.primary : c.mutedForeground}
-      />
+      <View style={styles.consentSwitchWrap}>
+        <Switch
+          value={value}
+          onValueChange={onChange}
+          trackColor={{ false: c.border, true: c.primary + "80" }}
+          thumbColor={value ? c.primary : c.mutedForeground}
+        />
+      </View>
     </View>
   );
 }
@@ -689,9 +716,29 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     paddingBottom: 2,
   },
-  consentRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  consentLabel: { fontSize: 14, fontFamily: "Inter_500Medium", marginBottom: 2 },
-  consentSub: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  consentRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+    paddingVertical: 4,
+  },
+  consentIcon: { marginTop: 3 },
+  consentTextCol: { flex: 1, minWidth: 0 },
+  consentSwitchWrap: {
+    alignSelf: "center",
+    transform: [{ scale: Platform.OS === "ios" ? 0.9 : 1 }],
+  },
+  consentLabel: {
+    fontSize: 14,
+    fontFamily: "Inter_500Medium",
+    marginBottom: 2,
+    lineHeight: 20,
+  },
+  consentSub: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 16,
+  },
   divider: { height: 1, marginVertical: 4 },
   logoutBtn: {
     flexDirection: "row",
