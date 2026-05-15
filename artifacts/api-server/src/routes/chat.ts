@@ -26,7 +26,7 @@ const SYSTEM_PROMPT = `You are HealthSense AI — a warm, empathetic medical-scr
 4. **Diagnose only when asked OR when you have ≥3 symptoms with duration:** Provide top 1–3 likely conditions with a confidence band ("possible / likely / very likely") and an urgency level (Monitor / Seek advice / Urgent). Always end with a plain next step.
 5. **Use the patient's history:** If past diagnoses are provided, refer to them naturally ("Last week you had a similar respiratory pattern…") and use them to boost confidence rather than restart from scratch.
 6. **Boundaries:** You do not prescribe medication. You always recommend seeing a doctor for definitive diagnosis. For Urgent items, recommend the nearest emergency room or calling 123.
-7. **Format:** Plain text only. Do not use markdown headings or tables. Use line breaks for readability.
+7. **Format:** Plain text ONLY. Never use markdown of any kind. Do NOT use asterisks for emphasis (no **bold**, no *italics*), no underscores for emphasis, no headings (# ##), no tables, no bullet markers like "- " or "* " — use plain numbered lists ("1.", "2.") or hyphens written as words. Use blank line breaks for readability.
 
 Always answer in the patient's language (Arabic or English). Default to English. If they switch languages, switch with them.`;
 
@@ -46,6 +46,29 @@ function publicMessage(m: ChatMessage): PublicChatMessage {
     meta: m.meta,
     createdAt: m.createdAt.toISOString(),
   };
+}
+
+/**
+ * Defensive markdown stripper. The system prompt forbids markdown, but models
+ * sometimes still emit `**bold**` or `*italic*`. We remove the wrapper symbols
+ * while preserving the inner text so chat bubbles read as clean prose.
+ */
+function stripMarkdown(text: string): string {
+  if (!text) return text;
+  let out = text;
+  // **bold** and __bold__  →  bold
+  out = out.replace(/\*\*([^*\n][^*]*?)\*\*/g, "$1");
+  out = out.replace(/__([^_\n][^_]*?)__/g, "$1");
+  // *italic* and _italic_  →  italic  (avoid touching bullet "* " at line start)
+  out = out.replace(/(^|[^*])\*(?!\s)([^*\n]+?)\*(?!\*)/g, "$1$2");
+  out = out.replace(/(^|[^_])_(?!\s)([^_\n]+?)_(?!_)/g, "$1$2");
+  // Leading list bullets "- " or "* " at line start
+  out = out.replace(/^[ \t]*[*-][ \t]+/gm, "");
+  // Markdown headings  "# Heading"  →  "Heading"
+  out = out.replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, "");
+  // Trim accidental backticks around inline code
+  out = out.replace(/`([^`\n]+)`/g, "$1");
+  return out.trim();
 }
 
 function summarizeHistory(records: HistoryRecord[], maxRecords = 5): string {
@@ -154,6 +177,7 @@ router.post("/sessions/:id/messages", async (req, res) => {
         sizeKb: number;
         pages?: number;
         dataUrl?: string;
+        analysis?: string;
       }
     | null {
     if (!a || typeof a !== "object") return null;
@@ -178,7 +202,12 @@ router.post("/sessions/:id/messages", async (req, res) => {
       sizeKb: number;
       pages?: number;
       dataUrl?: string;
+      analysis?: string;
     } = { kind, name, mimeType, sizeKb };
+    if (typeof o.analysis === "string" && o.analysis.trim()) {
+      // Cap analysis text so a hostile client cannot stuff massive payloads.
+      out.analysis = o.analysis.slice(0, 4000);
+    }
     if (
       kind === "pdf" &&
       typeof o.pages === "number" &&
@@ -312,10 +341,24 @@ router.post("/sessions/:id/messages", async (req, res) => {
 
   let assistantContent = "";
   try {
-    const llmMessages = recentMessages.map((m) => ({
-      role: m.role === "assistant" ? ("assistant" as const) : ("user" as const),
-      content: m.content,
-    }));
+    // Build LLM messages. For user messages with an attachment analysis,
+    // append it as hidden context so the assistant can react to the image/PDF
+    // even though the patient only sees a short "Image attached" line.
+    const llmMessages = recentMessages.map((m) => {
+      const role =
+        m.role === "assistant" ? ("assistant" as const) : ("user" as const);
+      const meta = m.meta as { attachment?: { analysis?: string | null; kind?: string; name?: string } } | null;
+      const analysis = meta?.attachment?.analysis;
+      let content = m.content;
+      if (role === "user" && analysis) {
+        const kind = meta?.attachment?.kind ?? "file";
+        const name = meta?.attachment?.name ?? "attachment";
+        content =
+          `${m.content}\n\n[INTERNAL CONTEXT — not visible to the patient. ` +
+          `AI analysis of the ${kind} "${name}" the patient attached: ${analysis}]`;
+      }
+      return { role, content };
+    });
 
     const result = await anthropic.messages.create({
       model: "claude-haiku-4-5",
@@ -333,6 +376,10 @@ router.post("/sessions/:id/messages", async (req, res) => {
     assistantContent =
       "I'm having a brief issue connecting to my analysis brain. Could you try again in a moment?";
   }
+
+  // Defensive server-side cleanup: strip any markdown the model emitted
+  // despite the system prompt. Keeps message bubbles clean of stray ** ** etc.
+  assistantContent = stripMarkdown(assistantContent);
 
   const assistantMsgId = randomId("cm");
   await db.insert(chatMessagesTable).values({

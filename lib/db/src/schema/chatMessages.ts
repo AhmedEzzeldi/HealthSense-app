@@ -12,6 +12,10 @@ export interface ChatMessageAttachment {
   // render a thumbnail. Larger files / PDFs omit this and rely on the
   // extracted text in the message body.
   dataUrl?: string | null;
+  // Server-side AI analysis of the attachment (e.g. vision description for
+  // images, extracted text for PDFs). Used as context for the assistant LLM
+  // call but NEVER shown to the patient.
+  analysis?: string | null;
 }
 
 export interface ChatMessageMeta {

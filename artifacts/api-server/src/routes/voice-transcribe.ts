@@ -9,14 +9,15 @@ const openai = new OpenAI({
   baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
 });
 
+// IMPORTANT: do NOT prime the model with a long list of medical terms — that
+// biases it toward inserting symptoms the patient never said. Health apps
+// require strict verbatim accuracy. Transcribe exactly what was spoken.
 const MEDICAL_PROMPT =
-  "The speaker is a patient describing medical symptoms in their own words. " +
-  "Transcribe colloquial speech with high tolerance for noise, accents, and " +
-  "spelling. Common medical terms include: fever, cough, headache, migraine, " +
-  "nausea, vomiting, dizziness, chest pain, shortness of breath, palpitations, " +
-  "fatigue, sore throat, runny nose, abdominal pain, diarrhea, rash, anxiety, " +
-  "depression, insomnia, panic attack, ECG, blood pressure, oxygen saturation, " +
-  "antibiotic, paracetamol, ibuprofen.";
+  "Transcribe verbatim. Output only the words the speaker actually said — " +
+  "do not paraphrase, do not summarize, do not add or infer any words, " +
+  "symptoms, or context that were not spoken. If a word is unclear, write " +
+  "your best guess of that single word; never invent additional content. " +
+  "Preserve the speaker's own phrasing and language.";
 
 function extFromMime(mime: string, fallback = "webm"): string {
   if (!mime) return fallback;

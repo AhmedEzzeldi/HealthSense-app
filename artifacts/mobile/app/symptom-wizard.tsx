@@ -147,17 +147,17 @@ export default function SymptomWizardScreen() {
       const isPdf = analysis.kind === "pdf" || mimeType === "application/pdf";
       const sourceVerb = opts.sourceLabel === "pasted" ? "pasted" : "attached";
 
+      // Patient-facing message body is intentionally short — never expose
+      // the AI's visual/PDF analysis to the patient. The analysis is sent
+      // separately in attachment.analysis so the assistant can use it as
+      // hidden context when generating its reply.
       let messageBody: string;
       if (isPdf) {
-        messageBody =
-          `📎 I ${sourceVerb} a PDF: "${analysis.filename}" (${analysis.pages ?? "?"} pages, ${analysis.sizeKb} KB).\n\n` +
-          `Extracted text:\n${analysis.textPreview}`;
+        messageBody = `📎 I ${sourceVerb} a PDF: "${analysis.filename}" (${analysis.pages ?? "?"} pages, ${analysis.sizeKb} KB).`;
       } else if (isImage) {
-        messageBody =
-          `🖼️ I ${sourceVerb} an image: "${analysis.filename}" (${analysis.sizeKb} KB).\n\n` +
-          `Visual analysis:\n${analysis.textPreview}`;
+        messageBody = `🖼️ I ${sourceVerb} an image: "${analysis.filename}" (${analysis.sizeKb} KB).`;
       } else {
-        messageBody = `📎 I ${sourceVerb} a file: "${analysis.filename}" (${analysis.sizeKb} KB).\n\n${analysis.textPreview}`;
+        messageBody = `📎 I ${sourceVerb} a file: "${analysis.filename}" (${analysis.sizeKb} KB).`;
       }
 
       // Only inline-persist small images (<= 1.5MB base64) so the viewer has
@@ -170,6 +170,8 @@ export default function SymptomWizardScreen() {
         sizeKb: analysis.sizeKb,
         ...(isPdf && analysis.pages !== undefined ? { pages: analysis.pages } : {}),
         ...(inlineSafe ? { dataUrl } : {}),
+        // Hidden context for the assistant — not displayed to the patient.
+        ...(analysis.textPreview ? { analysis: analysis.textPreview } : {}),
       };
 
       if (sessionId) {

@@ -23,6 +23,9 @@ export interface ChatAttachment {
   sizeKb: number;
   pages?: number;
   dataUrl?: string | null;
+  // Server-only analysis text (vision/PDF). Sent to the server in meta so the
+  // assistant can use it as context, but not displayed in the chat bubble.
+  analysis?: string | null;
 }
 
 export interface ChatMessage {
