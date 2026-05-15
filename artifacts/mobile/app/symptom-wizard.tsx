@@ -140,6 +140,7 @@ export default function SymptomWizardScreen() {
         sizeKb: number;
         pages?: number;
         textPreview: string;
+        visionPreview?: string;
         summary: string;
       }>("/files/analyze", { filename, mimeType, dataUrl });
 
@@ -171,7 +172,16 @@ export default function SymptomWizardScreen() {
         ...(isPdf && analysis.pages !== undefined ? { pages: analysis.pages } : {}),
         ...(inlineSafe ? { dataUrl } : {}),
         // Hidden context for the assistant — not displayed to the patient.
-        ...(analysis.textPreview ? { analysis: analysis.textPreview } : {}),
+        // Prefer the full server `summary` (which already concatenates
+        // extracted text + vision analysis for PDFs and visual analysis for
+        // images) over the bare textPreview, otherwise an image-only PDF
+        // would forward "(no extractable text)" and the assistant would
+        // wrongly say it can't read the file.
+        ...(analysis.summary
+          ? { analysis: analysis.summary }
+          : analysis.textPreview
+            ? { analysis: analysis.textPreview }
+            : {}),
       };
 
       if (sessionId) {
