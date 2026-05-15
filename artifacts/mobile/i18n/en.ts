@@ -619,6 +619,8 @@ const en = {
       "Your browser has no Arabic voice installed, so the page can't be read aloud in Arabic. Install an Arabic system voice or open the app in a browser that supports Arabic speech.",
     homeSummary:
       "Home screen. Welcome to HealthSense. Quick actions: start a new symptom check, view your appointments, browse history, or find nearby hospitals.",
+    adminHomeSummary:
+      "Admin home screen. From here you can open the admin dashboard to manage users, taxonomy, model versions, audit logs, and feature flags. Health tips are also shown for reference.",
     profileSummary:
       "Profile screen. Manage your account information, language, accessibility, notifications, appearance, and privacy preferences.",
     historySummary:

@@ -24,11 +24,11 @@ export default function HomeScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
-  useReadable(t("a11y.homeSummary"));
   const { user } = useAuth();
   const { records } = useHistory();
   const { settings } = useSettings();
   const isAdmin = user?.role === "admin";
+  useReadable(t(isAdmin ? "a11y.adminHomeSummary" : "a11y.homeSummary"));
 
   const TIPS = [
     { icon: "droplet" as const, text: t("home.tipWater") },

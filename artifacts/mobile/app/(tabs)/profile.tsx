@@ -340,17 +340,30 @@ export default function ProfileScreen() {
         />
         <View style={[styles.divider, { backgroundColor: c.border }]} />
         <TouchableOpacity
-          style={styles.consentRow}
+          style={[styles.consentRow, { flexDirection: isRTLLanguage(settings.language) ? "row-reverse" : "row" }]}
           onPress={() => update({ hasCompletedTour: false })}
           accessibilityRole="button"
         >
           <Feather name="play-circle" size={16} color={c.mutedForeground} />
           <View style={{ flex: 1 }}>
-            <Text style={[styles.consentLabel, { color: c.foreground }]}>
+            <Text
+              style={[
+                styles.consentLabel,
+                {
+                  color: c.foreground,
+                  textAlign: isRTLLanguage(settings.language) ? "right" : "left",
+                  writingDirection: isRTLLanguage(settings.language) ? "rtl" : "ltr",
+                },
+              ]}
+            >
               {t("profile.aboutTour")}
             </Text>
           </View>
-          <Feather name="chevron-right" size={18} color={c.mutedForeground} />
+          <Feather
+            name={isRTLLanguage(settings.language) ? "chevron-left" : "chevron-right"}
+            size={18}
+            color={c.mutedForeground}
+          />
         </TouchableOpacity>
       </Section>
 
@@ -474,23 +487,25 @@ export default function ProfileScreen() {
         </View>
       </Section>
 
-      <Section title={t("profile.privacyConsent")}>
-        <ToggleRow
-          icon="archive"
-          label={t("profile.storeHistory")}
-          sub={t("profile.storeHistorySub")}
-          value={user.consentForHistory}
-          onChange={(v) => toggleConsent("consentForHistory", v)}
-        />
-        <View style={[styles.divider, { backgroundColor: c.border }]} />
-        <ToggleRow
-          icon="bar-chart-2"
-          label={t("profile.researchContrib")}
-          sub={t("profile.researchContribSub")}
-          value={user.consentForResearch}
-          onChange={(v) => toggleConsent("consentForResearch", v)}
-        />
-      </Section>
+      {user.role !== "admin" && (
+        <Section title={t("profile.privacyConsent")}>
+          <ToggleRow
+            icon="archive"
+            label={t("profile.storeHistory")}
+            sub={t("profile.storeHistorySub")}
+            value={user.consentForHistory}
+            onChange={(v) => toggleConsent("consentForHistory", v)}
+          />
+          <View style={[styles.divider, { backgroundColor: c.border }]} />
+          <ToggleRow
+            icon="bar-chart-2"
+            label={t("profile.researchContrib")}
+            sub={t("profile.researchContribSub")}
+            value={user.consentForResearch}
+            onChange={(v) => toggleConsent("consentForResearch", v)}
+          />
+        </Section>
+      )}
 
       <Section title={t("profile.about")}>
         <InfoRow label={t("profile.appVersion")} value="1.0.0" icon="info" />
@@ -545,9 +560,9 @@ function ToggleRow({
   const align = isRTL ? "right" : "left";
   const dir = isRTL ? "rtl" : "ltr";
   return (
-    <View style={styles.consentRow}>
+    <View style={[styles.consentRow, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
       <View style={styles.consentTextCol}>
-        <View style={styles.consentTitleRow}>
+        <View style={[styles.consentTitleRow, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
           <Feather name={icon} size={16} color={c.primary} />
           <Text
             style={[
