@@ -484,13 +484,15 @@ export default function DoctorSettingsScreen() {
             {sub}
           </Text>
         </View>
-        <Switch
-          value={value}
-          onValueChange={onChange}
-          trackColor={{ false: c.border, true: c.primary + "80" }}
-          thumbColor={value ? c.primary : c.mutedForeground}
-          style={styles.consentSwitch}
-        />
+        <View style={Platform.OS === "web" ? { direction: "ltr" } : null}>
+          <Switch
+            value={value}
+            onValueChange={onChange}
+            trackColor={{ false: c.border, true: c.primary + "80" }}
+            thumbColor={value ? c.primary : c.mutedForeground}
+            style={styles.consentSwitch}
+          />
+        </View>
       </View>
     );
   }
