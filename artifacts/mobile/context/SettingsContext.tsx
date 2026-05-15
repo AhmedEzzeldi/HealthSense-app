@@ -1,6 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { I18nManager, Platform } from "react-native";
-import * as Updates from "expo-updates";
 import i18n, { isRTLLanguage } from "@/i18n";
 import React, {
   createContext,
@@ -243,12 +242,15 @@ async function applyLanguage(
       I18nManager.allowRTL(wantRTL);
       I18nManager.forceRTL(wantRTL);
       if (opts.reloadIfRTLChange) {
-        // Native RN won't apply forceRTL until the app reloads.
+        // Native RN won't apply `forceRTL` until the app reloads. We load
+        // expo-updates lazily so a missing/broken install can never blank
+        // out the app at module-eval time — the language toggle just
+        // degrades to "takes effect on next launch".
         try {
+          const Updates: { reloadAsync: () => Promise<void> } = require("expo-updates");
           await Updates.reloadAsync();
         } catch {
-          // Expo Go / dev client without expo-updates configured will
-          // throw; the user will see the new direction on next launch.
+          // Expo Go or unconfigured dev client — silent fall-through.
         }
       }
     }
