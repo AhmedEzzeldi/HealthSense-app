@@ -5,7 +5,49 @@ import React, { useEffect, useState } from "react";
 import { I18nManager, Platform, StyleSheet, TouchableOpacity, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useColors } from "@/hooks/useColors";
+import { useToast } from "@/components/Toast";
 import { useScreenReaderContext } from "@/context/ScreenReaderContext";
+
+/**
+ * On web, expo-speech delegates to window.speechSynthesis. If we pass
+ * `language: "ar-SA"` but the browser has no Arabic voice installed, it
+ * silently falls back to the default English voice, which then "reads" the
+ * Arabic letters phonetically as English — sounding like reversed gibberish.
+ *
+ * To prevent that we (a) eagerly load the voice list, (b) explicitly select
+ * a matching voice for the requested language, and (c) return whether one
+ * was actually found so the caller can warn the user instead of producing
+ * nonsense audio.
+ */
+function pickWebVoice(lang: string): {
+  voiceURI: string | null;
+  found: boolean;
+} {
+  if (Platform.OS !== "web" || typeof window === "undefined") {
+    return { voiceURI: null, found: true };
+  }
+  const synth = window.speechSynthesis;
+  if (!synth) return { voiceURI: null, found: false };
+  const voices = synth.getVoices() || [];
+  const prefix = lang.split("-")[0]!.toLowerCase();
+  const exact = voices.find((v) => v.lang?.toLowerCase() === lang.toLowerCase());
+  const loose = voices.find((v) => v.lang?.toLowerCase().startsWith(prefix));
+  const match = exact || loose;
+  return { voiceURI: match?.voiceURI || null, found: !!match };
+}
+
+/**
+ * The voices list is asynchronously populated on first page load. Subscribe
+ * once at module level so getVoices() returns a non-empty list by the time
+ * the user taps the FAB.
+ */
+if (Platform.OS === "web" && typeof window !== "undefined" && window.speechSynthesis) {
+  // Trigger initial fetch; on Chromium the list is empty until this resolves.
+  window.speechSynthesis.getVoices();
+  window.speechSynthesis.onvoiceschanged = () => {
+    window.speechSynthesis.getVoices();
+  };
+}
 
 /**
  * Floating "Read this page" button shown on every screen. Reads the text
@@ -16,6 +58,7 @@ import { useScreenReaderContext } from "@/context/ScreenReaderContext";
 export function ScreenReaderFab() {
   const { t, i18n } = useTranslation();
   const c = useColors();
+  const toast = useToast();
   const { text } = useScreenReaderContext();
   const pathname = usePathname();
   const [speaking, setSpeaking] = useState(false);
@@ -47,10 +90,21 @@ export function ScreenReaderFab() {
       return;
     }
     const toRead = (text && text.trim()) || t("a11y.readNothing");
-    const langCode = i18n.language?.startsWith("ar") ? "ar-SA" : "en-US";
+    const isArabic = i18n.language?.startsWith("ar");
+    const langCode = isArabic ? "ar-SA" : "en-US";
+
+    // Web-specific: ensure we have a matching voice. If not, warn the user
+    // instead of producing English-phoneme gibberish.
+    const { voiceURI, found } = pickWebVoice(langCode);
+    if (Platform.OS === "web" && isArabic && !found) {
+      toast.error(t("a11y.noArabicVoice"));
+      return;
+    }
+
     setSpeaking(true);
     Speech.speak(toRead, {
       language: langCode,
+      ...(voiceURI ? { voice: voiceURI } : {}),
       rate: 0.95,
       onDone: () => setSpeaking(false),
       onStopped: () => setSpeaking(false),

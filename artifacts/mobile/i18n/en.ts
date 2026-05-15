@@ -519,6 +519,8 @@ const en = {
     stopReading: "Stop reading",
     readPageHint: "Plays a spoken summary of what's on this screen.",
     readNothing: "There is no content to read on this screen.",
+    noArabicVoice:
+      "Your browser has no Arabic voice installed, so the page can't be read aloud in Arabic. Install an Arabic system voice or open the app in a browser that supports Arabic speech.",
     homeSummary:
       "Home screen. Welcome to HealthSense. Quick actions: start a new symptom check, view your appointments, browse history, or find nearby hospitals.",
     profileSummary:
