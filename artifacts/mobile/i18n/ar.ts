@@ -413,6 +413,7 @@ const ar: Translations = {
   },
   doctor: {
     appointmentsTitle: "مواعيد اليوم",
+    patientDetail: "بيانات المريض",
     patientHistory: "سجل المريض",
     viewHistory: "عرض السجل",
     downloadPdf: "تحميل تقرير PDF",

@@ -410,6 +410,7 @@ const en = {
   },
   doctor: {
     appointmentsTitle: "Today's appointments",
+    patientDetail: "Patient details",
     patientHistory: "Patient history",
     viewHistory: "View history",
     downloadPdf: "Download PDF report",

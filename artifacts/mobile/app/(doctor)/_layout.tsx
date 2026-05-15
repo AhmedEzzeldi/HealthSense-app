@@ -59,6 +59,13 @@ export default function DoctorTabsLayout() {
           ),
         }}
       />
+      <Tabs.Screen
+        name="patient-detail"
+        options={{
+          href: null,
+          title: t("doctor.patientDetail"),
+        }}
+      />
     </Tabs>
   );
 }
