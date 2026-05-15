@@ -41,9 +41,23 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
         "error" in body &&
         (body as { error: string }).error) ||
       `Request failed (${res.status})`;
-    throw new Error(String(errMsg));
+    const err = new Error(String(errMsg)) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
   }
   return body as T;
+}
+
+// Discriminate between server-returned errors (where the server replied
+// with a status code we can act on, e.g. 401/403 → sign out) and pure
+// network failures (no response at all → keep cached session). Without
+// this distinction, transient outages would silently log everyone out.
+export function getErrorStatus(e: unknown): number | null {
+  if (e && typeof e === "object" && "status" in e) {
+    const s = (e as { status?: unknown }).status;
+    return typeof s === "number" ? s : null;
+  }
+  return null;
 }
 
 export const api = {

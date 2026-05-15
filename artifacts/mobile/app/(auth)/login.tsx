@@ -33,6 +33,10 @@ export default function LoginScreen() {
   const [error, setError] = useState("");
   const [info, setInfo] = useState(params.resetSuccess === "1" ? t("auth.forgotSuccess") : "");
   const [loading, setLoading] = useState(false);
+  const [bannedEmail, setBannedEmail] = useState<string | null>(null);
+  const [appealMessage, setAppealMessage] = useState("");
+  const [appealSubmitting, setAppealSubmitting] = useState(false);
+  const [appealSent, setAppealSent] = useState(false);
 
   useEffect(() => {
     if (params.resetSuccess === "1") setInfo(t("auth.forgotSuccess"));
@@ -47,6 +51,8 @@ export default function LoginScreen() {
   async function handleLogin() {
     setError("");
     setInfo("");
+    setBannedEmail(null);
+    setAppealSent(false);
     if (!email || !password) {
       setError(t("auth.fillAllFields"));
       return;
@@ -55,10 +61,40 @@ export default function LoginScreen() {
     const result = await login(email.trim(), password);
     setLoading(false);
     if (!result.success) {
-      setError(result.error || t("auth.invalidCredentials"));
+      // The API returns { error: "Account is inactive" } for banned
+      // accounts. Surface the appeal panel instead of a generic error.
+      if (result.error && /inactive|banned/i.test(result.error)) {
+        setBannedEmail(email.trim());
+        setError("");
+      } else {
+        setError(result.error || t("auth.invalidCredentials"));
+      }
     }
     // Navigation is handled by RootLayoutNav: when `user` becomes set it
     // routes patients/admins → /(tabs) and doctors → /(doctor)/appointments.
+  }
+
+  async function submitAppeal() {
+    if (appealMessage.trim().length < 10) {
+      setError(t("auth.appealTooShort"));
+      return;
+    }
+    setError("");
+    setAppealSubmitting(true);
+    try {
+      const { api } = await import("@/services/api");
+      await api.post("/auth/appeal", {
+        email: (bannedEmail ?? email).trim(),
+        password,
+        message: appealMessage.trim(),
+      });
+      setAppealSent(true);
+      setAppealMessage("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setAppealSubmitting(false);
+    }
   }
 
   return (
@@ -130,6 +166,64 @@ export default function LoginScreen() {
             <View style={[styles.errorBox, { backgroundColor: c.destructive + "15" }]}>
               <Feather name="alert-circle" size={14} color={c.destructive} />
               <Text style={[styles.errorText, { color: c.destructive }]}>{error}</Text>
+            </View>
+          ) : null}
+
+          {bannedEmail ? (
+            <View
+              style={{
+                padding: 14,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: c.destructive + "55",
+                backgroundColor: c.destructive + "10",
+                gap: 10,
+                marginBottom: 12,
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Feather name="slash" size={16} color={c.destructive} />
+                <Text style={{ color: c.destructive, fontWeight: "700" }}>
+                  {t("auth.bannedTitle")}
+                </Text>
+              </View>
+              <Text style={{ color: c.foreground, fontSize: 13 }}>
+                {t("auth.bannedBody")}
+              </Text>
+              {appealSent ? (
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 8,
+                    paddingVertical: 6,
+                  }}
+                >
+                  <Feather name="check-circle" size={14} color={c.success} />
+                  <Text style={{ color: c.success, fontSize: 13, flex: 1 }}>
+                    {t("auth.appealSent")}
+                  </Text>
+                </View>
+              ) : (
+                <>
+                  <AppInput
+                    label={t("auth.appealMessageLabel")}
+                    placeholder={t("auth.appealPlaceholder")}
+                    value={appealMessage}
+                    onChangeText={setAppealMessage}
+                    multiline
+                    numberOfLines={4}
+                  />
+                  <AppButton
+                    title={
+                      appealSubmitting ? t("auth.signingIn") : t("auth.sendAppeal")
+                    }
+                    onPress={submitAppeal}
+                    loading={appealSubmitting}
+                    fullWidth
+                  />
+                </>
+              )}
             </View>
           ) : null}
 

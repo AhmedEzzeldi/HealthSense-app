@@ -156,6 +156,17 @@ router.post("/doctors", async (req, res) => {
     .limit(1);
   if (!hosp.length) return res.status(404).json({ error: "Hospital not found" });
 
+  // Server-side enforcement: even though the UI restricts the dropdown
+  // to the hospital's offered specialties, a direct API caller could
+  // submit anything. Reject specialties not actually offered by this
+  // hospital so doctor records stay consistent with the dataset.
+  const offered = (hosp[0]!.specialties ?? []) as string[];
+  if (offered.length && !offered.includes(String(specialty))) {
+    return res.status(400).json({
+      error: `Specialty "${specialty}" is not offered by this hospital`,
+    });
+  }
+
   const dupe = await db
     .select()
     .from(usersTable)

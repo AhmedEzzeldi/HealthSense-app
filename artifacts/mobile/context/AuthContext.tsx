@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { api } from "@/services/api";
+import { api, getErrorStatus } from "@/services/api";
 
 export type UserRole = "patient" | "admin" | "doctor";
 
@@ -78,7 +78,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       try {
         const stored = await AsyncStorage.getItem(STORAGE_KEY);
-        if (stored) setUser(JSON.parse(stored));
+        if (stored) {
+          const cached: User = JSON.parse(stored);
+          // Cached session must be re-validated against the server. A
+          // user who was banned while the app was closed could otherwise
+          // resume their cached session on next launch and reach an
+          // empty/broken UI. If the server says they're inactive we wipe
+          // the local session immediately.
+          try {
+            const fresh = await api.get<{ user: ApiUser }>(
+              `/auth/me/${encodeURIComponent(cached.id)}`,
+            );
+            setUser(normalize(fresh.user));
+          } catch (e) {
+            // Only sign out if the server *answered* with a definitive
+            // 401/403/404 (account banned or removed). For network
+            // failures or 5xx, keep the cached session so an offline
+            // launch or transient outage doesn't kick the user out.
+            const status = getErrorStatus(e);
+            if (status === 401 || status === 403 || status === 404) {
+              await AsyncStorage.removeItem(STORAGE_KEY);
+              setUser(null);
+            } else {
+              setUser(cached);
+            }
+          }
+        }
       } catch {}
       setIsLoading(false);
     })();

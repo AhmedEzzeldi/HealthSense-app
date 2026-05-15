@@ -1,6 +1,12 @@
 import { Router, type IRouter } from "express";
-import { eq } from "drizzle-orm";
-import { db, usersTable, auditLogsTable, type User } from "@workspace/db";
+import { and, eq } from "drizzle-orm";
+import {
+  db,
+  usersTable,
+  auditLogsTable,
+  contentFlagsTable,
+  type User,
+} from "@workspace/db";
 import { randomId } from "../lib/id";
 
 const router: IRouter = Router();
@@ -26,7 +32,15 @@ router.post("/login", async (req, res) => {
     return res.status(401).json({ error: "Invalid email or password" });
   }
   if (user.status !== "active") {
-    return res.status(403).json({ error: "Account is inactive" });
+    // Surface the userId so the client can offer the banned user a path to
+    // file a review/appeal request without re-authenticating.
+    return res.status(403).json({
+      error: "Account is inactive",
+      banned: true,
+      userId: user.id,
+      userName: user.name,
+      email: user.email,
+    });
   }
   await db.insert(auditLogsTable).values({
     id: randomId("aud"),
@@ -37,6 +51,120 @@ router.post("/login", async (req, res) => {
     meta: {},
   });
   res.json({ user: publicUser(user) });
+});
+
+// Re-validate a stored session against the database. The mobile app
+// caches the user in AsyncStorage to keep them signed in across launches,
+// but a banned-while-offline user must not silently keep accessing the
+// app. The client calls this on boot and signs out if status !== active.
+router.get("/me/:id", async (req, res) => {
+  const rows = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, String(req.params.id)))
+    .limit(1);
+  const user = rows[0];
+  if (!user) return res.status(404).json({ error: "User not found" });
+  if (user.status !== "active") {
+    return res.status(403).json({
+      error: "Account is inactive",
+      banned: true,
+      userId: user.id,
+      userName: user.name,
+      email: user.email,
+    });
+  }
+  res.json({ user: publicUser(user) });
+});
+
+// Banned users can file a review request asking an admin to re-examine
+// their case. We re-validate credentials here (instead of trusting a
+// stored userId) so randoms can't spam appeals on someone else's behalf.
+//
+// Anti-abuse:
+//   - reject if there is already an OPEN ban_appeal for this user
+//     (admin must act on the existing one before they can re-submit).
+//   - per-IP rate limit (3/min) reuses the same in-memory window as the
+//     forgot-password flow.
+router.post("/appeal", async (req, res) => {
+  const ip = (req.ip || req.socket.remoteAddress || "unknown").toString();
+  if (isRateLimited(`appeal:ip:${ip}`)) {
+    return res.status(429).json({ error: "Too many requests. Please wait a minute." });
+  }
+  const { email, password, message } = req.body || {};
+  if (!email || !password || !message) {
+    return res.status(400).json({ error: "Email, password and message are required" });
+  }
+  const trimmed = String(message).trim();
+  if (trimmed.length < 10) {
+    return res.status(400).json({ error: "Please describe your situation (10+ characters)." });
+  }
+  if (trimmed.length > 2000) {
+    return res.status(400).json({ error: "Message too long" });
+  }
+  const rows = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.email, String(email).toLowerCase()))
+    .limit(1);
+  const user = rows[0];
+  if (!user || user.passwordHash !== password) {
+    return res.status(401).json({ error: "Invalid email or password" });
+  }
+  if (user.status === "active") {
+    return res.status(400).json({ error: "Your account is already active. Please sign in." });
+  }
+  if (isRateLimited(`appeal:user:${user.id}`)) {
+    return res.status(429).json({ error: "Too many requests. Please wait a minute." });
+  }
+  // Block duplicate open appeals — the admin should resolve the existing
+  // one before the user can submit a new one.
+  const open = await db
+    .select({ id: contentFlagsTable.id })
+    .from(contentFlagsTable)
+    .where(
+      and(
+        eq(contentFlagsTable.kind, "ban_appeal"),
+        eq(contentFlagsTable.reporterId, user.id),
+        eq(contentFlagsTable.status, "open"),
+      ),
+    )
+    .limit(1);
+  if (open.length) {
+    return res
+      .status(409)
+      .json({ error: "You already have a pending review request." });
+  }
+  const isDoctor = user.role === "doctor";
+  const flagId = randomId("flag");
+  await db.insert(contentFlagsTable).values({
+    id: flagId,
+    userId: user.id,
+    userName: user.name,
+    reporterId: user.id,
+    reporterName: user.name,
+    reporterRole: isDoctor ? "doctor" : "patient",
+    sessionId: null,
+    reason: "ban_appeal",
+    kind: "ban_appeal",
+    // Reflect the appealing user's role so admin moderation queues
+    // classify doctor appeals correctly.
+    targetType: isDoctor ? "doctor" : "patient",
+    targetId: user.id,
+    targetName: user.name,
+    content: trimmed,
+    status: "open",
+    resolved: false,
+  });
+  await db.insert(auditLogsTable).values({
+    id: randomId("aud"),
+    userId: user.id,
+    userName: user.name,
+    action: "user.ban.appeal",
+    target: user.email,
+    meta: { flagId },
+  });
+  res.status(201).json({ ok: true });
 });
 
 router.post("/google", async (req, res) => {

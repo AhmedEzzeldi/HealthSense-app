@@ -158,6 +158,14 @@ const ar: Translations = {
     forgotResetBtn: "إعادة تعيين كلمة المرور",
     forgotSuccess: "تم إعادة تعيين كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.",
     forgotResend: "إعادة إرسال الرمز",
+    bannedTitle: "تم تعليق الحساب",
+    bannedBody:
+      "تم حظر حسابك من قِبل المسؤول. يمكنك إرسال طلب مراجعة أدناه وسيقوم المسؤول بمراجعة حالتك والرد عليك.",
+    appealMessageLabel: "لماذا يجب مراجعة حالتك؟",
+    appealPlaceholder: "اشرح وضعك بإيجاز…",
+    sendAppeal: "إرسال طلب المراجعة",
+    appealSent: "تم إرسال طلب المراجعة. سيقوم المسؤول بمتابعة طلبك.",
+    appealTooShort: "يرجى كتابة 10 أحرف على الأقل لشرح وضعك.",
     languageEn: "English",
     languageAr: "العربية",
     pleaseLoginProfile: "يرجى تسجيل الدخول لعرض ملفك الشخصي.",
@@ -607,6 +615,8 @@ const ar: Translations = {
     fieldPhone: "الهاتف (اختياري)",
     fieldSpecialty: "التخصص",
     fieldSpecialtyPh: "مثال: قلب، طب نفسي",
+    fieldSpecialtyHint: "اختر من التخصصات التي يقدمها هذا المستشفى فعليًا (حسب البيانات).",
+    noSpecialties: "لا توجد تخصصات مدرجة لهذا المستشفى.",
     fieldHospital: "المستشفى",
     fieldClinic: "العيادة",
     fieldClinicHint:

@@ -1295,6 +1295,7 @@ interface HospitalLite {
   id: string;
   name: string;
   city?: string | null;
+  specialties?: string[] | null;
 }
 interface ClinicLite {
   id: string;
@@ -1348,10 +1349,14 @@ function AddDoctorModal({
     if (!hospitalId) {
       setClinics([]);
       setClinicId("");
+      setSpecialty("");
       return;
     }
+    // New hospital → reset both clinic and specialty (must come from the
+    // hospital's offered list).
     setLoadingClinics(true);
     setClinicId("");
+    setSpecialty("");
     api
       .get<{ clinics: ClinicLite[] }>(
         `/clinics/by-hospital/${encodeURIComponent(hospitalId)}`,
@@ -1507,17 +1512,6 @@ function AddDoctorModal({
             />
 
             <Text style={{ color: c.foreground, fontSize: 12, fontWeight: "600" }}>
-              {t("admin.fieldSpecialty")} *
-            </Text>
-            <TextInput
-              value={specialty}
-              onChangeText={setSpecialty}
-              placeholder={t("admin.fieldSpecialtyPh")}
-              placeholderTextColor={c.mutedForeground}
-              style={inputStyle}
-            />
-
-            <Text style={{ color: c.foreground, fontSize: 12, fontWeight: "600" }}>
               {t("admin.fieldHospital")} *
             </Text>
             {loadingHospitals ? (
@@ -1563,6 +1557,63 @@ function AddDoctorModal({
 
             {hospitalId !== "" && (
               <>
+                <Text style={{ color: c.foreground, fontSize: 12, fontWeight: "600" }}>
+                  {t("admin.fieldSpecialty")} *
+                </Text>
+                <Text style={{ color: c.mutedForeground, fontSize: 11 }}>
+                  {t("admin.fieldSpecialtyHint")}
+                </Text>
+                {(() => {
+                  const offered =
+                    hospitals.find((h) => h.id === hospitalId)?.specialties ?? [];
+                  if (offered.length === 0) {
+                    return (
+                      <Text
+                        style={{
+                          color: c.mutedForeground,
+                          fontSize: 12,
+                          fontStyle: "italic",
+                        }}
+                      >
+                        {t("admin.noSpecialties")}
+                      </Text>
+                    );
+                  }
+                  return (
+                    <View style={{ gap: 6 }}>
+                      {offered.map((sp) => {
+                        const sel = sp === specialty;
+                        return (
+                          <TouchableOpacity
+                            key={sp}
+                            onPress={() => setSpecialty(sp)}
+                            style={{
+                              flexDirection: "row",
+                              alignItems: "center",
+                              gap: 8,
+                              borderRadius: 10,
+                              borderWidth: 1.5,
+                              borderColor: sel ? c.primary : c.border,
+                              backgroundColor: sel ? c.primary + "15" : c.background,
+                              paddingHorizontal: 12,
+                              paddingVertical: 10,
+                            }}
+                          >
+                            <Feather
+                              name={sel ? "check-circle" : "circle"}
+                              size={16}
+                              color={sel ? c.primary : c.mutedForeground}
+                            />
+                            <Text style={{ color: c.foreground, fontSize: 14 }}>
+                              {sp}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  );
+                })()}
+
                 <Text style={{ color: c.foreground, fontSize: 12, fontWeight: "600" }}>
                   {t("admin.fieldClinic")}
                 </Text>

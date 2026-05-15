@@ -156,6 +156,14 @@ const en = {
     forgotResetBtn: "Reset password",
     forgotSuccess: "Password reset. Sign in with your new password.",
     forgotResend: "Resend code",
+    bannedTitle: "Account suspended",
+    bannedBody:
+      "Your account has been banned by an administrator. You can send a review request below — an admin will review your case and reply.",
+    appealMessageLabel: "Why should we review your case?",
+    appealPlaceholder: "Briefly explain your situation…",
+    sendAppeal: "Send review request",
+    appealSent: "Your review request has been sent. An admin will follow up.",
+    appealTooShort: "Please write at least 10 characters explaining your situation.",
     languageEn: "English",
     languageAr: "العربية",
     pleaseLoginProfile: "Please log in to view your profile.",
@@ -604,6 +612,9 @@ const en = {
     fieldPhone: "Phone (optional)",
     fieldSpecialty: "Specialty",
     fieldSpecialtyPh: "e.g. Cardiology, Psychiatry",
+    fieldSpecialtyHint:
+      "Pick from the specialties this hospital actually offers (per dataset).",
+    noSpecialties: "This hospital has no listed specialties.",
     fieldHospital: "Hospital",
     fieldClinic: "Clinic",
     fieldClinicHint:
