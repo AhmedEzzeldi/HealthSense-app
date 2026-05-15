@@ -13,6 +13,9 @@ import {
   contentFlagsTable,
   hospitalReviewsTable,
   userPreferencesTable,
+  doctorsTable,
+  clinicsTable,
+  hospitalsTable,
 } from "@workspace/db";
 import { randomId } from "../lib/id";
 
@@ -111,6 +114,128 @@ router.delete("/users/:id", async (req, res) => {
     },
   });
   res.json({ success: true, deletedId: id });
+});
+
+// Admin-only: create a new doctor account. Doctors cannot self-register —
+// this endpoint is the single supported path for adding a `role=doctor`
+// user. Optionally links the new doctor to an existing clinic at the
+// chosen hospital. All steps run inside one transaction so a partial
+// failure can't leave an orphan user, doctor row, or clinic assignment.
+router.post("/doctors", async (req, res) => {
+  const {
+    name,
+    email,
+    password,
+    phone,
+    specialty,
+    hospitalId,
+    clinicId,
+    bio,
+    licenseNumber,
+    actorId,
+    actorName,
+  } = req.body || {};
+  if (!name || !email || !password || !specialty || !hospitalId) {
+    return res.status(400).json({
+      error: "name, email, password, specialty, hospitalId are required",
+    });
+  }
+  const lowerEmail = String(email).trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lowerEmail)) {
+    return res.status(400).json({ error: "Invalid email" });
+  }
+  if (String(password).length < 8) {
+    return res.status(400).json({ error: "Password must be at least 8 characters" });
+  }
+
+  // Pre-flight checks outside the tx (read-only, fail fast).
+  const hosp = await db
+    .select()
+    .from(hospitalsTable)
+    .where(eq(hospitalsTable.id, String(hospitalId)))
+    .limit(1);
+  if (!hosp.length) return res.status(404).json({ error: "Hospital not found" });
+
+  const dupe = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.email, lowerEmail))
+    .limit(1);
+  if (dupe.length) {
+    return res.status(409).json({ error: "Email already registered" });
+  }
+
+  let clinic = null as null | typeof clinicsTable.$inferSelect;
+  if (clinicId) {
+    const cRows = await db
+      .select()
+      .from(clinicsTable)
+      .where(eq(clinicsTable.id, String(clinicId)))
+      .limit(1);
+    if (!cRows.length) return res.status(404).json({ error: "Clinic not found" });
+    if (cRows[0]!.hospitalId !== String(hospitalId)) {
+      return res
+        .status(400)
+        .json({ error: "Clinic does not belong to the selected hospital" });
+    }
+    clinic = cRows[0]!;
+  }
+
+  const userId = randomId("usr");
+  const doctorId = randomId("doc");
+
+  try {
+    await db.transaction(async (tx) => {
+      await tx.insert(usersTable).values({
+        id: userId,
+        name: String(name),
+        email: lowerEmail,
+        passwordHash: String(password),
+        role: "doctor",
+        status: "active",
+        phone: phone ? String(phone) : null,
+        consentForHistory: true,
+        consentForResearch: false,
+      });
+      await tx.insert(doctorsTable).values({
+        id: doctorId,
+        userId,
+        hospitalId: String(hospitalId),
+        specialty: String(specialty),
+        licenseNumber: licenseNumber ? String(licenseNumber) : null,
+        bio: bio ? String(bio) : null,
+      });
+      if (clinic) {
+        await tx
+          .update(clinicsTable)
+          .set({ doctorId })
+          .where(eq(clinicsTable.id, clinic.id));
+      }
+      await tx.insert(auditLogsTable).values({
+        id: randomId("aud"),
+        userId: actorId || null,
+        userName: actorName || "Admin",
+        action: "doctor.create",
+        target: lowerEmail,
+        meta: {
+          doctorId,
+          hospitalId: String(hospitalId),
+          clinicId: clinic?.id ?? null,
+          specialty: String(specialty),
+        },
+      });
+    });
+  } catch (e) {
+    req.log.error({ err: e }, "[admin.doctors.create] failed");
+    return res.status(500).json({ error: "Failed to create doctor" });
+  }
+
+  res.status(201).json({
+    user: { id: userId, name, email: lowerEmail, role: "doctor" },
+    doctorId,
+    hospitalId: String(hospitalId),
+    clinicId: clinic?.id ?? null,
+  });
 });
 
 router.get("/audit-logs", async (_req, res) => {

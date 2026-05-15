@@ -2,6 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Modal,
   Platform,
   RefreshControl,
   ScrollView,
@@ -888,6 +889,8 @@ function UsersTab({
     }
   }
 
+  const [addDoctorOpen, setAddDoctorOpen] = useState(false);
+
   return (
     <View style={{ gap: 12 }}>
       <View style={[styles.searchBar, { backgroundColor: c.card, borderColor: c.border }]}>
@@ -900,6 +903,31 @@ function UsersTab({
           onChangeText={onSearch}
         />
       </View>
+      <TouchableOpacity
+        onPress={() => setAddDoctorOpen(true)}
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 6,
+          backgroundColor: c.secondary,
+          paddingVertical: 10,
+          borderRadius: 10,
+        }}
+      >
+        <Feather name="user-plus" size={16} color="#fff" />
+        <Text style={{ color: "#fff", fontWeight: "700" }}>
+          {t("admin.addDoctor")}
+        </Text>
+      </TouchableOpacity>
+      <AddDoctorModal
+        visible={addDoctorOpen}
+        onClose={() => setAddDoctorOpen(false)}
+        onCreated={async () => {
+          setAddDoctorOpen(false);
+          await onChanged();
+        }}
+      />
       {users.length === 0 && (
         <Text style={{ color: c.mutedForeground, textAlign: "center", paddingVertical: 20 }}>
           {t("admin.noUsersMatch")}
@@ -1260,6 +1288,433 @@ function AuditTab({
         </View>
       ))}
     </View>
+  );
+}
+
+interface HospitalLite {
+  id: string;
+  name: string;
+  city?: string | null;
+}
+interface ClinicLite {
+  id: string;
+  name: string;
+  specialty: string;
+  doctorId?: string | null;
+  doctorName?: string | null;
+}
+
+function AddDoctorModal({
+  visible,
+  onClose,
+  onCreated,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onCreated: () => Promise<void> | void;
+}) {
+  const c = useColors();
+  const { t } = useTranslation();
+  const toast = useToast();
+  const { user: currentUser } = useAuth();
+
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [phone, setPhone] = useState("");
+  const [specialty, setSpecialty] = useState("");
+  const [bio, setBio] = useState("");
+  const [licenseNumber, setLicenseNumber] = useState("");
+
+  const [hospitals, setHospitals] = useState<HospitalLite[]>([]);
+  const [clinics, setClinics] = useState<ClinicLite[]>([]);
+  const [hospitalId, setHospitalId] = useState<string>("");
+  const [clinicId, setClinicId] = useState<string>("");
+  const [loadingHospitals, setLoadingHospitals] = useState(false);
+  const [loadingClinics, setLoadingClinics] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!visible) return;
+    setLoadingHospitals(true);
+    api
+      .get<{ hospitals: HospitalLite[] }>("/hospitals")
+      .then((r) => setHospitals(r.hospitals ?? []))
+      .catch((e) => toast.show((e as Error).message, "error"))
+      .finally(() => setLoadingHospitals(false));
+  }, [visible, toast]);
+
+  useEffect(() => {
+    if (!hospitalId) {
+      setClinics([]);
+      setClinicId("");
+      return;
+    }
+    setLoadingClinics(true);
+    setClinicId("");
+    api
+      .get<{ clinics: ClinicLite[] }>(
+        `/clinics/by-hospital/${encodeURIComponent(hospitalId)}`,
+      )
+      .then((r) => setClinics(r.clinics ?? []))
+      .catch((e) => toast.show((e as Error).message, "error"))
+      .finally(() => setLoadingClinics(false));
+  }, [hospitalId, toast]);
+
+  function reset() {
+    setName("");
+    setEmail("");
+    setPassword("");
+    setPhone("");
+    setSpecialty("");
+    setBio("");
+    setLicenseNumber("");
+    setHospitalId("");
+    setClinicId("");
+  }
+
+  async function submit() {
+    if (!name.trim() || !email.trim() || !password || !specialty.trim() || !hospitalId) {
+      toast.show(t("admin.addDoctorMissing"), "warning");
+      return;
+    }
+    if (password.length < 8) {
+      toast.show(t("admin.passwordTooShort"), "warning");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await api.post("/admin/doctors", {
+        name: name.trim(),
+        email: email.trim(),
+        password,
+        phone: phone.trim() || undefined,
+        specialty: specialty.trim(),
+        bio: bio.trim() || undefined,
+        licenseNumber: licenseNumber.trim() || undefined,
+        hospitalId,
+        clinicId: clinicId || undefined,
+        actorId: currentUser?.id,
+        actorName: currentUser?.name,
+      });
+      toast.show(t("admin.doctorCreated"), "success");
+      reset();
+      await onCreated();
+    } catch (e) {
+      toast.show((e as Error).message, "error");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const inputStyle = {
+    borderWidth: 1,
+    borderColor: c.border,
+    backgroundColor: c.background,
+    color: c.foreground,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+  } as const;
+
+  return (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: "rgba(0,0,0,0.5)",
+          justifyContent: "center",
+          padding: 16,
+        }}
+      >
+        <View
+          style={{
+            backgroundColor: c.card,
+            borderRadius: 16,
+            maxHeight: "92%",
+            overflow: "hidden",
+          }}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              padding: 14,
+              borderBottomWidth: 1,
+              borderBottomColor: c.border,
+            }}
+          >
+            <Text style={{ color: c.foreground, fontSize: 17, fontWeight: "700" }}>
+              {t("admin.addDoctorTitle")}
+            </Text>
+            <TouchableOpacity onPress={onClose} hitSlop={8}>
+              <Feather name="x" size={20} color={c.mutedForeground} />
+            </TouchableOpacity>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 14, gap: 10 }}>
+            <Text style={{ color: c.mutedForeground, fontSize: 12 }}>
+              {t("admin.addDoctorIntro")}
+            </Text>
+
+            <Text style={{ color: c.foreground, fontSize: 12, fontWeight: "600" }}>
+              {t("admin.fieldName")} *
+            </Text>
+            <TextInput
+              value={name}
+              onChangeText={setName}
+              placeholder={t("admin.fieldNamePh")}
+              placeholderTextColor={c.mutedForeground}
+              style={inputStyle}
+            />
+
+            <Text style={{ color: c.foreground, fontSize: 12, fontWeight: "600" }}>
+              {t("admin.fieldEmail")} *
+            </Text>
+            <TextInput
+              value={email}
+              onChangeText={setEmail}
+              placeholder="doctor@example.com"
+              placeholderTextColor={c.mutedForeground}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              style={inputStyle}
+            />
+
+            <Text style={{ color: c.foreground, fontSize: 12, fontWeight: "600" }}>
+              {t("admin.fieldPassword")} *
+            </Text>
+            <TextInput
+              value={password}
+              onChangeText={setPassword}
+              placeholder={t("admin.fieldPasswordPh")}
+              placeholderTextColor={c.mutedForeground}
+              secureTextEntry
+              style={inputStyle}
+            />
+
+            <Text style={{ color: c.foreground, fontSize: 12, fontWeight: "600" }}>
+              {t("admin.fieldPhone")}
+            </Text>
+            <TextInput
+              value={phone}
+              onChangeText={setPhone}
+              placeholder="+1 555 0100"
+              placeholderTextColor={c.mutedForeground}
+              keyboardType="phone-pad"
+              style={inputStyle}
+            />
+
+            <Text style={{ color: c.foreground, fontSize: 12, fontWeight: "600" }}>
+              {t("admin.fieldSpecialty")} *
+            </Text>
+            <TextInput
+              value={specialty}
+              onChangeText={setSpecialty}
+              placeholder={t("admin.fieldSpecialtyPh")}
+              placeholderTextColor={c.mutedForeground}
+              style={inputStyle}
+            />
+
+            <Text style={{ color: c.foreground, fontSize: 12, fontWeight: "600" }}>
+              {t("admin.fieldHospital")} *
+            </Text>
+            {loadingHospitals ? (
+              <ActivityIndicator color={c.primary} />
+            ) : (
+              <View style={{ gap: 6 }}>
+                {hospitals.map((h) => {
+                  const sel = h.id === hospitalId;
+                  return (
+                    <TouchableOpacity
+                      key={h.id}
+                      onPress={() => setHospitalId(h.id)}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 8,
+                        borderRadius: 10,
+                        borderWidth: 1.5,
+                        borderColor: sel ? c.primary : c.border,
+                        backgroundColor: sel ? c.primary + "15" : c.background,
+                        paddingHorizontal: 12,
+                        paddingVertical: 10,
+                      }}
+                    >
+                      <Feather
+                        name={sel ? "check-circle" : "circle"}
+                        size={16}
+                        color={sel ? c.primary : c.mutedForeground}
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: c.foreground, fontSize: 14 }}>{h.name}</Text>
+                        {h.city && (
+                          <Text style={{ color: c.mutedForeground, fontSize: 11 }}>
+                            {h.city}
+                          </Text>
+                        )}
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+
+            {hospitalId !== "" && (
+              <>
+                <Text style={{ color: c.foreground, fontSize: 12, fontWeight: "600" }}>
+                  {t("admin.fieldClinic")}
+                </Text>
+                <Text style={{ color: c.mutedForeground, fontSize: 11 }}>
+                  {t("admin.fieldClinicHint")}
+                </Text>
+                {loadingClinics ? (
+                  <ActivityIndicator color={c.primary} />
+                ) : clinics.length === 0 ? (
+                  <Text style={{ color: c.mutedForeground, fontSize: 12, fontStyle: "italic" }}>
+                    {t("admin.noClinics")}
+                  </Text>
+                ) : (
+                  <View style={{ gap: 6 }}>
+                    <TouchableOpacity
+                      onPress={() => setClinicId("")}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 8,
+                        borderRadius: 10,
+                        borderWidth: 1.5,
+                        borderColor: clinicId === "" ? c.primary : c.border,
+                        backgroundColor: clinicId === "" ? c.primary + "15" : c.background,
+                        paddingHorizontal: 12,
+                        paddingVertical: 10,
+                      }}
+                    >
+                      <Feather
+                        name={clinicId === "" ? "check-circle" : "circle"}
+                        size={16}
+                        color={clinicId === "" ? c.primary : c.mutedForeground}
+                      />
+                      <Text style={{ color: c.foreground, fontSize: 13 }}>
+                        {t("admin.noClinicAssign")}
+                      </Text>
+                    </TouchableOpacity>
+                    {clinics.map((cl) => {
+                      const sel = cl.id === clinicId;
+                      const taken = !!cl.doctorId;
+                      return (
+                        <TouchableOpacity
+                          key={cl.id}
+                          onPress={() => setClinicId(cl.id)}
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 8,
+                            borderRadius: 10,
+                            borderWidth: 1.5,
+                            borderColor: sel ? c.primary : c.border,
+                            backgroundColor: sel ? c.primary + "15" : c.background,
+                            paddingHorizontal: 12,
+                            paddingVertical: 10,
+                          }}
+                        >
+                          <Feather
+                            name={sel ? "check-circle" : "circle"}
+                            size={16}
+                            color={sel ? c.primary : c.mutedForeground}
+                          />
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ color: c.foreground, fontSize: 14 }}>{cl.name}</Text>
+                            <Text style={{ color: c.mutedForeground, fontSize: 11 }}>
+                              {cl.specialty}
+                              {taken
+                                ? ` · ${t("admin.clinicTaken", {
+                                    name: cl.doctorName ?? "",
+                                  })}`
+                                : ""}
+                            </Text>
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
+              </>
+            )}
+
+            <Text style={{ color: c.foreground, fontSize: 12, fontWeight: "600" }}>
+              {t("admin.fieldLicense")}
+            </Text>
+            <TextInput
+              value={licenseNumber}
+              onChangeText={setLicenseNumber}
+              placeholder={t("admin.fieldLicensePh")}
+              placeholderTextColor={c.mutedForeground}
+              style={inputStyle}
+            />
+
+            <Text style={{ color: c.foreground, fontSize: 12, fontWeight: "600" }}>
+              {t("admin.fieldBio")}
+            </Text>
+            <TextInput
+              value={bio}
+              onChangeText={setBio}
+              placeholder={t("admin.fieldBioPh")}
+              placeholderTextColor={c.mutedForeground}
+              multiline
+              numberOfLines={3}
+              style={[inputStyle, { minHeight: 70, textAlignVertical: "top" }]}
+            />
+          </ScrollView>
+          <View
+            style={{
+              flexDirection: "row",
+              gap: 8,
+              padding: 14,
+              borderTopWidth: 1,
+              borderTopColor: c.border,
+            }}
+          >
+            <TouchableOpacity
+              onPress={onClose}
+              disabled={submitting}
+              style={{
+                flex: 1,
+                paddingVertical: 12,
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: c.border,
+                alignItems: "center",
+              }}
+            >
+              <Text style={{ color: c.foreground, fontWeight: "600" }}>
+                {t("common.cancel")}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={submit}
+              disabled={submitting}
+              style={{
+                flex: 1,
+                paddingVertical: 12,
+                borderRadius: 10,
+                backgroundColor: submitting ? c.mutedForeground : c.primary,
+                alignItems: "center",
+              }}
+            >
+              {submitting ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={{ color: "#fff", fontWeight: "700" }}>
+                  {t("admin.createDoctor")}
+                </Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
