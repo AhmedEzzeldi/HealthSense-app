@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { I18nManager, Platform } from "react-native";
+import * as Updates from "expo-updates";
 import i18n, { isRTLLanguage } from "@/i18n";
 import React, {
   createContext,
@@ -118,7 +119,10 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         if (cached) {
           const merged = { ...DEFAULTS, ...JSON.parse(cached) };
           setSettings(merged);
-          await applyLanguage(merged.language);
+          // Initial boot: apply language without reloading the app — the
+          // native RTL layout direction picks up automatically on this
+          // first paint. Reload only fires on user-initiated changes.
+          await applyLanguage(merged.language, { reloadIfRTLChange: false });
         }
       } catch {}
       setIsLoaded(true);
@@ -150,7 +154,10 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       } catch {}
       if (typeof partial.language === "string") {
-        await applyLanguage(partial.language);
+        // User-initiated language change: reload the app if the native
+        // RTL direction needs to flip. Without a reload the layout stays
+        // half-LTR / half-RTL until the next cold start.
+        await applyLanguage(partial.language, { reloadIfRTLChange: true });
       }
       if (user) {
         try {
@@ -206,18 +213,44 @@ export function useScaledSize(base: number): number {
   return Math.round(base * scale);
 }
 
-async function applyLanguage(lang: string) {
+async function applyLanguage(
+  lang: string,
+  opts: { reloadIfRTLChange: boolean } = { reloadIfRTLChange: false },
+) {
   try {
     if (i18n.language !== lang) await i18n.changeLanguage(lang);
     const wantRTL = isRTLLanguage(lang);
     if (Platform.OS === "web") {
       if (typeof document !== "undefined") {
+        const currentDir = document.documentElement.dir || "ltr";
+        const nextDir = wantRTL ? "rtl" : "ltr";
         document.documentElement.lang = lang;
-        document.documentElement.dir = wantRTL ? "rtl" : "ltr";
+        document.documentElement.dir = nextDir;
+        // On web, the global `dir` flips immediately and React re-renders
+        // with the new translations. We only force a hard reload if the
+        // direction actually changed AND the caller asked for it — that
+        // ensures every cached layout calc (flexbox, sticky headers, etc.)
+        // is recomputed cleanly under the new direction.
+        if (
+          opts.reloadIfRTLChange &&
+          currentDir !== nextDir &&
+          typeof window !== "undefined"
+        ) {
+          window.location.reload();
+        }
       }
     } else if (I18nManager.isRTL !== wantRTL) {
       I18nManager.allowRTL(wantRTL);
       I18nManager.forceRTL(wantRTL);
+      if (opts.reloadIfRTLChange) {
+        // Native RN won't apply forceRTL until the app reloads.
+        try {
+          await Updates.reloadAsync();
+        } catch {
+          // Expo Go / dev client without expo-updates configured will
+          // throw; the user will see the new direction on next launch.
+        }
+      }
     }
   } catch (e) {
     console.warn("[i18n] applyLanguage failed", (e as Error).message);

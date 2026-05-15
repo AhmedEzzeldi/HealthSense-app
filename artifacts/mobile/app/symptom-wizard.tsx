@@ -1,6 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api } from "@/services/api";
 import {
   ActivityIndicator,
@@ -40,6 +41,7 @@ import { notifyAnalysisComplete } from "@/services/notificationService";
 
 export default function SymptomWizardScreen() {
   const c = useColors();
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { addRecord } = useHistory();
@@ -523,8 +525,7 @@ export default function SymptomWizardScreen() {
             {
               id: "init-greeting",
               role: "assistant",
-              content:
-                "Hi, I'm HealthSense. 👋 Tell me what's bothering you in your own words — no medical jargon needed. For example: \"I've had a fever and headache for two days and I feel really tired.\"",
+              content: t("chat.welcomeSeed"),
               meta: null,
               createdAt: new Date().toISOString(),
             },

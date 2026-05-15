@@ -103,11 +103,18 @@ function RootLayoutNav() {
     if (!user && !hasNavigated.current) {
       hasNavigated.current = true;
       router.replace("/(auth)/login");
+      return;
     }
     if (user) {
       hasNavigated.current = false;
+      // Route by role. Patients/admins get the main tabs; doctors get the
+      // doctor stack. Without an explicit replace here, sign-in succeeds
+      // but the user sits on the login screen with the spinner gone — the
+      // root cause of the "stuck loading" complaint.
       if (user.role === "doctor") {
         router.replace("/(doctor)/appointments");
+      } else {
+        router.replace("/(tabs)");
       }
     }
   }, [user, isLoading]);

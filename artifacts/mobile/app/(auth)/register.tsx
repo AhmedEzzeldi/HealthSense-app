@@ -10,22 +10,24 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppButton } from "@/components/AppButton";
 import { AppInput } from "@/components/AppInput";
+import { AuthLanguagePicker } from "@/components/AuthLanguagePicker";
 import { useAuth } from "@/context/AuthContext";
-import colors from "@/constants/colors";
-
-const GENDERS: Array<{ value: "male" | "female" | "other"; label: string }> = [
-  { value: "male", label: "Male" },
-  { value: "female", label: "Female" },
-  { value: "other", label: "Other" },
-];
+import { useColors } from "@/hooks/useColors";
 
 export default function RegisterScreen() {
-  const c = colors.light;
+  const c = useColors();
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { register } = useAuth();
+  const GENDERS: Array<{ value: "male" | "female" | "other"; label: string }> = [
+    { value: "male", label: t("auth.genderMale") },
+    { value: "female", label: t("auth.genderFemale") },
+    { value: "other", label: t("auth.genderOther") },
+  ];
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -44,20 +46,24 @@ export default function RegisterScreen() {
 
   async function handleRegister() {
     setError("");
-    if (!name || !email || !password || !confirmPassword || !dob || !gender) {
-      setError("Please fill all required fields including date of birth and gender.");
+    if (!name || !email || !password || !confirmPassword || !dob || !gender || !phone) {
+      setError(t("auth.fillAllRequired"));
+      return;
+    }
+    if (!phone.trim()) {
+      setError(t("auth.phoneRequired"));
       return;
     }
     if (!isValidDob(dob)) {
-      setError("Date of birth must be in YYYY-MM-DD format.");
+      setError(t("auth.invalidDob"));
       return;
     }
     if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+      setError(t("auth.passwordsNoMatch"));
       return;
     }
     if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
+      setError(t("auth.passwordTooShort"));
       return;
     }
     setLoading(true);
@@ -65,16 +71,15 @@ export default function RegisterScreen() {
       name,
       email: email.trim(),
       password,
-      phone,
+      phone: phone.trim(),
       dateOfBirth: dob,
       gender: gender as "male" | "female" | "other",
     });
     setLoading(false);
     if (!result.success) {
-      setError(result.error || "Registration failed.");
-    } else {
-      router.replace("/(tabs)");
+      setError(result.error || t("common.error"));
     }
+    // Nav handled by RootLayoutNav effect when `user` becomes set.
   }
 
   return (
@@ -90,25 +95,29 @@ export default function RegisterScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-          <Feather name="arrow-left" size={22} color={c.foreground} />
-        </TouchableOpacity>
+        <View style={styles.topBar}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+            <Feather name="arrow-left" size={22} color={c.foreground} />
+          </TouchableOpacity>
+          <AuthLanguagePicker />
+          <View style={{ width: 30 }} />
+        </View>
 
-        <Text style={[styles.headline, { color: c.foreground }]}>Create Account</Text>
+        <Text style={[styles.headline, { color: c.foreground }]}>{t("auth.createAccount")}</Text>
         <Text style={[styles.sub, { color: c.mutedForeground }]}>
-          Join HealthSense for personalized health insights
+          {t("auth.createAccountSubtitle")}
         </Text>
 
         <AppInput
-          label="Full Name *"
+          label={`${t("auth.fullNameLabel")} *`}
           leftIcon="user"
-          placeholder="Your full name"
+          placeholder={t("auth.yourFullName")}
           value={name}
           onChangeText={setName}
           autoCapitalize="words"
         />
         <AppInput
-          label="Email Address *"
+          label={`${t("auth.emailLabel")} *`}
           leftIcon="mail"
           placeholder="you@example.com"
           value={email}
@@ -118,15 +127,15 @@ export default function RegisterScreen() {
           autoCorrect={false}
         />
         <AppInput
-          label="Phone Number (Optional)"
+          label={`${t("auth.phone")} *`}
           leftIcon="phone"
-          placeholder="+20 100 000 0000"
+          placeholder={t("auth.phonePlaceholder")}
           value={phone}
           onChangeText={setPhone}
           keyboardType="phone-pad"
         />
         <AppInput
-          label="Date of Birth *"
+          label={`${t("auth.dateOfBirth")} *`}
           leftIcon="calendar"
           placeholder="YYYY-MM-DD"
           value={dob}
@@ -134,7 +143,7 @@ export default function RegisterScreen() {
           autoCapitalize="none"
         />
 
-        <Text style={[styles.fieldLabel, { color: c.foreground }]}>Gender *</Text>
+        <Text style={[styles.fieldLabel, { color: c.foreground }]}>{`${t("auth.gender")} *`}</Text>
         <View style={styles.genderRow}>
           {GENDERS.map((g) => {
             const active = gender === g.value;
@@ -164,18 +173,18 @@ export default function RegisterScreen() {
         </View>
 
         <AppInput
-          label="Password *"
+          label={`${t("auth.passwordLabel")} *`}
           leftIcon="lock"
-          placeholder="Min. 8 characters"
+          placeholder={t("auth.minChars")}
           value={password}
           onChangeText={setPassword}
           secureTextEntry
           secureToggle
         />
         <AppInput
-          label="Confirm Password *"
+          label={`${t("auth.confirmPassword")} *`}
           leftIcon="lock"
-          placeholder="Repeat your password"
+          placeholder={t("auth.repeatPassword")}
           value={confirmPassword}
           onChangeText={setConfirmPassword}
           secureTextEntry
@@ -190,7 +199,7 @@ export default function RegisterScreen() {
         ) : null}
 
         <AppButton
-          title={loading ? "Creating Account..." : "Create Account"}
+          title={loading ? t("auth.creatingAccount") : t("auth.createAccount")}
           onPress={handleRegister}
           loading={loading}
           fullWidth
@@ -199,10 +208,10 @@ export default function RegisterScreen() {
 
         <View style={styles.footer}>
           <Text style={[styles.footerText, { color: c.mutedForeground }]}>
-            Already have an account?{" "}
+            {t("auth.haveAccount")}{" "}
           </Text>
           <TouchableOpacity onPress={() => router.back()}>
-            <Text style={[styles.footerLink, { color: c.primary }]}>Sign In</Text>
+            <Text style={[styles.footerLink, { color: c.primary }]}>{t("auth.signIn")}</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -213,7 +222,13 @@ export default function RegisterScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   container: { paddingHorizontal: 24 },
-  backBtn: { marginBottom: 24, padding: 4, alignSelf: "flex-start" },
+  topBar: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 24,
+  },
+  backBtn: { padding: 4, alignSelf: "flex-start" },
   headline: { fontSize: 28, fontFamily: "Inter_700Bold", marginBottom: 8 },
   sub: { fontSize: 14, fontFamily: "Inter_400Regular", marginBottom: 28, lineHeight: 20 },
   fieldLabel: {

@@ -1,5 +1,5 @@
 import { Feather } from "@expo/vector-icons";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import React, { useEffect, useState } from "react";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
@@ -12,22 +12,31 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppButton } from "@/components/AppButton";
 import { AppInput } from "@/components/AppInput";
+import { AuthLanguagePicker } from "@/components/AuthLanguagePicker";
 import { useAuth } from "@/context/AuthContext";
-import colors from "@/constants/colors";
+import { useColors } from "@/hooks/useColors";
 
 WebBrowser.maybeCompleteAuthSession();
 
 export default function LoginScreen() {
-  const c = colors.light;
+  const c = useColors();
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { login, googleLogin } = useAuth();
+  const params = useLocalSearchParams<{ resetSuccess?: string }>();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [info, setInfo] = useState(params.resetSuccess === "1" ? t("auth.forgotSuccess") : "");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (params.resetSuccess === "1") setInfo(t("auth.forgotSuccess"));
+  }, [params.resetSuccess, t]);
 
   async function handleGoogleToken(token: string) {
     const res = await googleLogin(token);
@@ -37,19 +46,19 @@ export default function LoginScreen() {
 
   async function handleLogin() {
     setError("");
+    setInfo("");
     if (!email || !password) {
-      setError("Please fill in all fields.");
+      setError(t("auth.fillAllFields"));
       return;
     }
     setLoading(true);
     const result = await login(email.trim(), password);
     setLoading(false);
     if (!result.success) {
-      setError(result.error || "Login failed.");
+      setError(result.error || t("auth.invalidCredentials"));
     }
-    // Don't navigate here — RootLayoutNav effect routes by role
-    // (doctor → /(doctor)/appointments, others → stay on /(tabs)).
-    // Navigating to /(tabs) first causes a brief flicker for doctors.
+    // Navigation is handled by RootLayoutNav: when `user` becomes set it
+    // routes patients/admins → /(tabs) and doctors → /(doctor)/appointments.
   }
 
   return (
@@ -60,25 +69,36 @@ export default function LoginScreen() {
       <ScrollView
         contentContainerStyle={[
           styles.container,
-          { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 20 },
+          { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 20 },
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        <View style={styles.langBar}>
+          <AuthLanguagePicker />
+        </View>
+
         <View style={styles.logoRow}>
           <View style={[styles.logoIcon, { backgroundColor: c.primary }]}>
             <Feather name="activity" size={28} color="#fff" />
           </View>
         </View>
 
-        <Text style={[styles.headline, { color: c.foreground }]}>Welcome back</Text>
+        <Text style={[styles.headline, { color: c.foreground }]}>{t("auth.welcomeBack")}</Text>
         <Text style={[styles.sub, { color: c.mutedForeground }]}>
-          Sign in to your HealthSense account
+          {t("auth.signInSubtitle")}
         </Text>
 
         <View style={styles.form}>
+          {info ? (
+            <View style={[styles.infoBox, { backgroundColor: c.success + "15" }]}>
+              <Feather name="check-circle" size={14} color={c.success} />
+              <Text style={[styles.errorText, { color: c.success }]}>{info}</Text>
+            </View>
+          ) : null}
+
           <AppInput
-            label="Email Address"
+            label={t("auth.emailLabel")}
             leftIcon="mail"
             placeholder="you@example.com"
             value={email}
@@ -88,14 +108,23 @@ export default function LoginScreen() {
             autoCorrect={false}
           />
           <AppInput
-            label="Password"
+            label={t("auth.passwordLabel")}
             leftIcon="lock"
-            placeholder="Enter password"
+            placeholder={t("auth.enterPassword")}
             value={password}
             onChangeText={setPassword}
             secureTextEntry
             secureToggle
           />
+
+          <TouchableOpacity
+            onPress={() => router.push("/(auth)/forgot-password")}
+            style={styles.forgotLink}
+          >
+            <Text style={[styles.forgotText, { color: c.primary }]}>
+              {t("auth.forgotPassword")}
+            </Text>
+          </TouchableOpacity>
 
           {error ? (
             <View style={[styles.errorBox, { backgroundColor: c.destructive + "15" }]}>
@@ -105,7 +134,7 @@ export default function LoginScreen() {
           ) : null}
 
           <AppButton
-            title={loading ? "Signing in..." : "Sign In"}
+            title={loading ? t("auth.signingIn") : t("auth.signIn")}
             onPress={handleLogin}
             loading={loading}
             fullWidth
@@ -145,10 +174,10 @@ export default function LoginScreen() {
 
         <View style={styles.footer}>
           <Text style={[styles.footerText, { color: c.mutedForeground }]}>
-            Don't have an account?{" "}
+            {t("auth.noAccount")}{" "}
           </Text>
           <TouchableOpacity onPress={() => router.push("/(auth)/register")}>
-            <Text style={[styles.footerLink, { color: c.primary }]}>Sign Up</Text>
+            <Text style={[styles.footerLink, { color: c.primary }]}>{t("auth.signUp")}</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -159,7 +188,18 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   container: { paddingHorizontal: 24 },
-  logoRow: { alignItems: "center", marginBottom: 32 },
+  langBar: { alignItems: "center", marginBottom: 16 },
+  forgotLink: { alignSelf: "flex-end", paddingVertical: 6, marginBottom: 4 },
+  forgotText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  infoBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    padding: 12,
+    borderRadius: 10,
+    marginBottom: 12,
+  },
+  logoRow: { alignItems: "center", marginBottom: 24 },
   logoIcon: {
     width: 72,
     height: 72,
