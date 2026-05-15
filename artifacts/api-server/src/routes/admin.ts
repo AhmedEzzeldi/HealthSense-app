@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import {
   db,
   usersTable,
@@ -33,12 +33,22 @@ router.get("/users", async (_req, res) => {
 router.patch("/users/:id", async (req, res) => {
   const { id } = req.params;
   const { status, role, actorName, actorId } = req.body || {};
+  // Keep `bannedAt` in lockstep with `status`. The mobile login + auth/me
+  // flows treat anyone with status !== "active" as banned, but downstream
+  // moderation UI surfaces the timestamp, so flipping status without
+  // touching bannedAt left "phantom" bans where the user couldn't log in
+  // but the admin saw no ban record.
+  const patch: Record<string, unknown> = {};
+  if (status) {
+    patch.status = String(status);
+    if (status === "inactive") patch.bannedAt = new Date();
+    if (status === "active") patch.bannedAt = null;
+  }
+  if (role) patch.role = String(role);
+
   const updated = await db
     .update(usersTable)
-    .set({
-      ...(status ? { status: String(status) } : {}),
-      ...(role ? { role: String(role) } : {}),
-    })
+    .set(patch)
     .where(eq(usersTable.id, id))
     .returning();
   if (!updated.length) return res.status(404).json({ error: "Not found" });
@@ -52,6 +62,129 @@ router.patch("/users/:id", async (req, res) => {
   });
   const { passwordHash: _passwordHash, ...rest } = updated[0]!;
   res.json({ user: rest });
+});
+
+// Admin moderation from the Users tab (no source flag). Creates a
+// synthetic content flag of kind="admin_action" so the user sees the
+// warning/ban in their notifications, and applies the same side-effects
+// as the flag-based path (warningCount, status flip, bannedAt).
+router.post("/users/:id/moderate", async (req, res) => {
+  const { id } = req.params;
+  const { action, reason, actorId, actorName } = req.body || {};
+  if (action !== "warn" && action !== "ban" && action !== "unban") {
+    return res.status(400).json({ error: "action must be warn, ban or unban" });
+  }
+  const trimmed = (reason ? String(reason) : "").trim();
+  // Warn/ban demand a stated reason — that's the whole point of doing it
+  // from the Users tab where there's no originating flag to inherit
+  // context from. Unban can be silent.
+  if (action !== "unban" && trimmed.length < 5) {
+    return res
+      .status(400)
+      .json({ error: "Please provide a reason (at least 5 characters)." });
+  }
+  if (trimmed.length > 2000) {
+    return res.status(400).json({ error: "Reason too long" });
+  }
+
+  const targetRows = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, id))
+    .limit(1);
+  const target = targetRows[0];
+  if (!target) return res.status(404).json({ error: "User not found" });
+  if (target.role === "admin") {
+    return res.status(403).json({ error: "Cannot moderate an admin account." });
+  }
+  if (actorId && String(actorId) === id) {
+    return res.status(400).json({ error: "You cannot moderate yourself." });
+  }
+
+  const adminLabel = actorName ? String(actorName) : "Admin";
+  const adminRef = actorId ? String(actorId) : null;
+
+  await db.transaction(async (tx) => {
+    if (action === "warn") {
+      await tx
+        .update(usersTable)
+        .set({ warningCount: sql`${usersTable.warningCount} + 1` })
+        .where(eq(usersTable.id, id));
+      await tx.insert(contentFlagsTable).values({
+        id: randomId("flag"),
+        userId: id,
+        userName: target.name,
+        reporterId: adminRef,
+        reporterName: adminLabel,
+        reporterRole: "admin",
+        sessionId: null,
+        reason: "admin_warn",
+        kind: "admin_action",
+        targetType: target.role === "doctor" ? "doctor" : "patient",
+        targetId: id,
+        targetName: target.name,
+        content: trimmed,
+        adminNote: trimmed,
+        status: "warned",
+        resolved: false,
+      });
+    } else if (action === "ban") {
+      await tx
+        .update(usersTable)
+        .set({ status: "inactive", bannedAt: new Date() })
+        .where(eq(usersTable.id, id));
+      await tx.insert(contentFlagsTable).values({
+        id: randomId("flag"),
+        userId: id,
+        userName: target.name,
+        reporterId: adminRef,
+        reporterName: adminLabel,
+        reporterRole: "admin",
+        sessionId: null,
+        reason: "admin_ban",
+        kind: "admin_action",
+        targetType: target.role === "doctor" ? "doctor" : "patient",
+        targetId: id,
+        targetName: target.name,
+        content: trimmed,
+        adminNote: trimmed,
+        status: "banned",
+        resolved: false,
+      });
+    } else {
+      await tx
+        .update(usersTable)
+        .set({ status: "active", bannedAt: null })
+        .where(eq(usersTable.id, id));
+      // Auto-resolve any open admin_action ban flags so the user's
+      // notifications feed reflects that the ban is lifted.
+      await tx
+        .update(contentFlagsTable)
+        .set({
+          status: "resolved",
+          resolved: true,
+          resolvedAt: new Date(),
+          adminNote: trimmed || "Account reactivated",
+        })
+        .where(
+          and(
+            eq(contentFlagsTable.userId, id),
+            eq(contentFlagsTable.kind, "admin_action"),
+            eq(contentFlagsTable.status, "banned"),
+          ),
+        );
+    }
+    await tx.insert(auditLogsTable).values({
+      id: randomId("aud"),
+      userId: adminRef,
+      userName: adminLabel,
+      action: `user.${action}`,
+      target: target.email,
+      meta: { reason: trimmed || null },
+    });
+  });
+
+  res.json({ ok: true });
 });
 
 router.delete("/users/:id", async (req, res) => {

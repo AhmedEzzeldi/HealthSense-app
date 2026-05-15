@@ -198,6 +198,9 @@ router.get("/notifications", async (req, res) => {
           eq(contentFlagsTable.kind, "nsfw_threshold"),
           eq(contentFlagsTable.kind, "patient_report"),
           eq(contentFlagsTable.kind, "doctor_report"),
+          // Direct admin actions originated from the Users tab — they
+          // need to surface in the user's notifications too.
+          eq(contentFlagsTable.kind, "admin_action"),
         ),
       ),
     )
