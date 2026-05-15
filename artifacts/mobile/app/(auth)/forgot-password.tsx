@@ -18,15 +18,15 @@ import { AuthLanguagePicker } from "@/components/AuthLanguagePicker";
 import { useColors } from "@/hooks/useColors";
 import { api } from "@/services/api";
 
-type Step = "phone" | "code" | "password";
+type Step = "email" | "code" | "password";
 
 export default function ForgotPasswordScreen() {
   const c = useColors();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
 
-  const [step, setStep] = useState<Step>("phone");
-  const [phone, setPhone] = useState("");
+  const [step, setStep] = useState<Step>("email");
+  const [email, setEmail] = useState("");
   const [requestId, setRequestId] = useState("");
   const [demoCode, setDemoCode] = useState<string | null>(null);
   const [code, setCode] = useState("");
@@ -37,15 +37,20 @@ export default function ForgotPasswordScreen() {
 
   async function sendCode() {
     setError("");
-    if (!phone.trim()) {
-      setError(t("auth.phoneRequired"));
+    const trimmed = email.trim().toLowerCase();
+    if (!trimmed) {
+      setError(t("auth.emailRequired"));
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setError(t("auth.invalidEmail"));
       return;
     }
     setBusy(true);
     try {
       const res = await api.post<{ requestId: string; demoCode?: string }>(
         "/auth/forgot-password/request",
-        { phone: phone.trim() },
+        { email: trimmed },
       );
       setRequestId(res.requestId);
       setDemoCode(res.demoCode ?? null);
@@ -136,15 +141,17 @@ export default function ForgotPasswordScreen() {
           {t("auth.forgotSubtitle")}
         </Text>
 
-        {step === "phone" && (
+        {step === "email" && (
           <>
             <AppInput
-              label={t("auth.forgotPhonePrompt")}
-              leftIcon="phone"
-              placeholder={t("auth.phonePlaceholder")}
-              value={phone}
-              onChangeText={setPhone}
-              keyboardType="phone-pad"
+              label={t("auth.forgotEmailPrompt")}
+              leftIcon="mail"
+              placeholder={t("auth.emailPlaceholder")}
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
             />
             <ErrorBox error={error} />
             <AppButton

@@ -226,29 +226,25 @@ function normalizePhone(p: string): string {
 
 router.post("/forgot-password/request", async (req, res) => {
   pruneResetStore();
-  const { phone } = req.body || {};
-  if (!phone) return res.status(400).json({ error: "Phone number required" });
-  const normalized = normalizePhone(phone);
+  const { email } = req.body || {};
+  if (!email || typeof email !== "string") {
+    return res.status(400).json({ error: "Email address required" });
+  }
+  const normalizedEmail = email.trim().toLowerCase();
 
-  // Throttle on both IP and phone — either dimension blocks, so a single
-  // attacker IP can't enumerate many phones, and a single phone can't be
+  // Throttle on both IP and email — either dimension blocks, so a single
+  // attacker IP can't enumerate many emails, and a single email can't be
   // bombarded from many IPs.
   const ip = (req.ip || req.socket.remoteAddress || "unknown").toString();
-  if (isRateLimited(`ip:${ip}`) || isRateLimited(`phone:${normalized}`)) {
+  if (isRateLimited(`ip:${ip}`) || isRateLimited(`email:${normalizedEmail}`)) {
     return res.status(429).json({ error: "Too many requests. Please wait a minute." });
   }
 
-  // Look up user by phone (last-N-digits match to tolerate country-code
-  // formatting differences).
+  // Look up user by email (case-insensitive).
   const all = await db.select().from(usersTable);
-  const matched = all.find((u) => {
-    if (!u.phone) return false;
-    const stored = normalizePhone(u.phone);
-    if (stored === normalized) return true;
-    const a = stored.replace(/^\+?\d{1,3}/, "");
-    const b = normalized.replace(/^\+?\d{1,3}/, "");
-    return a.length >= 7 && a === b;
-  });
+  const matched = all.find(
+    (u) => u.email && u.email.trim().toLowerCase() === normalizedEmail,
+  );
 
   // Always return the SAME response shape regardless of whether a user
   // matched, to prevent account enumeration. In demo mode we always
@@ -259,7 +255,7 @@ router.post("/forgot-password/request", async (req, res) => {
   if (matched) {
     resetStore.set(requestId, {
       userId: matched.id,
-      phone: normalized,
+      phone: matched.email,
       code,
       expiresAt: Date.now() + RESET_TTL_MS,
       attempts: 0,
@@ -267,12 +263,13 @@ router.post("/forgot-password/request", async (req, res) => {
     });
     req.log.info({ requestId, userId: matched.id }, "[forgot-password] code issued (demo)");
   } else {
-    req.log.info({ requestId, normalized }, "[forgot-password] decoy code issued (no match)");
+    req.log.info({ requestId, email: normalizedEmail }, "[forgot-password] decoy code issued (no match)");
   }
   res.json({
     requestId,
-    // DEMO ONLY — remove when wiring real SMS. Returned unconditionally so
-    // the response shape doesn't reveal whether the phone is registered.
+    // DEMO ONLY — remove when wiring real email delivery. Returned
+    // unconditionally so the response shape doesn't reveal whether the
+    // email is registered.
     demoCode: code,
     ttlSeconds: Math.floor(RESET_TTL_MS / 1000),
   });
