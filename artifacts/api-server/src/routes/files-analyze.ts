@@ -1,19 +1,19 @@
 import { Router, type IRouter } from "express";
 import OpenAI from "openai";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const router: IRouter = Router();
+const execFileP = promisify(execFile);
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
   baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
 });
 
-// Internal-only description that becomes hidden context for the chat
-// assistant. Always written in English so downstream LLM prompts stay
-// consistent — the assistant translates findings into the patient's language.
-// Multilingual content in the image (Arabic prescription, Chinese lab values,
-// Spanish discharge summary, etc.) MUST be transliterated/translated so the
-// information is captured regardless of the source language.
 const VISION_PROMPT =
   "You are a medical screening assistant analyzing an image uploaded by a " +
   "patient. Your job is to VISUALLY interpret what is in the image — you are " +
@@ -48,6 +48,24 @@ const VISION_PROMPT =
   "Write the entire response in English regardless of the image's source " +
   "language.";
 
+const PDF_PAGE_VISION_PROMPT =
+  "You are a medical screening assistant. The image you are seeing is a " +
+  "rasterized page of a PDF document a patient uploaded. Read and describe " +
+  "everything you can see on the page. Identify the document type first " +
+  "(lab report / radiology report / discharge summary / prescription / " +
+  "doctor's note / referral / imaging study / medical certificate / " +
+  "insurance form / other). Then summarize the key medical content: " +
+  "patient demographics if shown, test names with values and units, " +
+  "diagnoses, medications with doses, dates, and any imaging findings or " +
+  "physician impressions. If the page contains imaging (X-ray, MRI, CT, " +
+  "ultrasound) describe the visible anatomical region and any abnormalities. " +
+  "If text is in a non-English language (Arabic, Chinese, Hindi, Spanish, " +
+  "French, etc.), translate the medically relevant content into English and " +
+  "preserve numeric values exactly. Never reply with only \"can't read\" or " +
+  "\"unclear\" — always describe what you see, even if partial. Write the " +
+  "response in English. Be concise (4–8 sentences). Never give a definitive " +
+  "diagnosis; describe findings and suggest what they might indicate.";
+
 interface AnalyzeBody {
   filename?: string;
   mimeType?: string;
@@ -79,6 +97,79 @@ const ALLOWED_MIMES = new Set([
   "text/plain",
 ]);
 const MAX_FILE_BYTES = 6_000_000; // 6MB hard cap
+const MIN_TEXT_FOR_SKIP_VISION = 200; // chars of extracted PDF text below which we also rasterize
+const PDF_RASTER_PAGES = 3; // rasterize at most N pages
+const PDF_RASTER_DPI = 150;
+
+async function analyzeImageDataUrl(
+  dataUrl: string,
+  prompt: string,
+  log: { error: (...args: unknown[]) => void },
+): Promise<string> {
+  try {
+    const resp = await openai.chat.completions.create({
+      model: "gpt-5.4",
+      max_completion_tokens: 700,
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: prompt },
+            { type: "image_url", image_url: { url: dataUrl } },
+          ],
+        },
+      ],
+    });
+    return (resp.choices[0]?.message?.content ?? "").trim();
+  } catch (err) {
+    log.error({ err }, "vision analysis failed");
+    return "";
+  }
+}
+
+/**
+ * Rasterize first N pages of a PDF to PNG using poppler's pdftoppm.
+ * Returns an array of PNG buffers (one per page). Empty array on failure.
+ */
+async function rasterizePdf(
+  pdfBuf: Buffer,
+  maxPages: number,
+  dpi: number,
+): Promise<Buffer[]> {
+  const dir = await mkdtemp(join(tmpdir(), "pdfraster-"));
+  try {
+    const inPath = join(dir, "in.pdf");
+    const outPrefix = join(dir, "page");
+    await writeFile(inPath, pdfBuf);
+    await execFileP(
+      "pdftoppm",
+      [
+        "-png",
+        "-r",
+        String(dpi),
+        "-f",
+        "1",
+        "-l",
+        String(maxPages),
+        inPath,
+        outPrefix,
+      ],
+      { timeout: 30_000 },
+    );
+    const entries = (await readdir(dir))
+      .filter((f) => f.startsWith("page") && f.endsWith(".png"))
+      .sort();
+    const pages: Buffer[] = [];
+    for (const f of entries) {
+      pages.push(await readFile(join(dir, f)));
+    }
+    return pages;
+  } catch {
+    return [];
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
 
 router.post("/analyze", async (req, res) => {
   const { filename, mimeType, dataUrl } = (req.body || {}) as AnalyzeBody;
@@ -102,44 +193,69 @@ router.post("/analyze", async (req, res) => {
 
   try {
     if (mimeType === "application/pdf" || /\.pdf$/i.test(filename)) {
-      // Use pdf-parse v1's inner lib path; the package's index file runs a
-      // test fixture on require, which fails when there is no test PDF on disk.
       const mod: any = await import("pdf-parse/lib/pdf-parse.js");
       const pdfParse = mod.default ?? mod;
-      const parsed = await pdfParse(buf);
-      const text = summarizeText(parsed.text || "");
-      const pages = parsed.numpages ?? parsed.numPages ?? 0;
+
+      let extractedText = "";
+      let pages = 0;
+      try {
+        const parsed = await pdfParse(buf);
+        extractedText = (parsed.text || "").trim();
+        pages = parsed.numpages ?? parsed.numPages ?? 0;
+      } catch (err) {
+        req.log.error({ err }, "pdf-parse failed; will rely on vision");
+      }
+
+      // If text extraction returned little or nothing, the PDF is likely
+      // scanned / image-based (e.g. exported MRI report, photographed Rx).
+      // Rasterize pages and run them through vision so the assistant can
+      // actually describe what's in the document.
+      const needsVision = extractedText.length < MIN_TEXT_FOR_SKIP_VISION;
+      const visionDescriptions: string[] = [];
+      if (needsVision) {
+        const pageImages = await rasterizePdf(
+          buf,
+          PDF_RASTER_PAGES,
+          PDF_RASTER_DPI,
+        );
+        req.log.info(
+          { filename, sizeKb, extractedChars: extractedText.length, rasterPages: pageImages.length },
+          "pdf needs vision fallback",
+        );
+        for (let i = 0; i < pageImages.length; i++) {
+          const png = pageImages[i];
+          if (png.length > MAX_FILE_BYTES) continue;
+          const url = `data:image/png;base64,${png.toString("base64")}`;
+          const desc = await analyzeImageDataUrl(url, PDF_PAGE_VISION_PROMPT, req.log);
+          if (desc) visionDescriptions.push(`Page ${i + 1}: ${desc}`);
+        }
+      }
+
+      const textPart = extractedText ? summarizeText(extractedText) : "(no extractable text)";
+      const visionPart = visionDescriptions.length
+        ? visionDescriptions.join("\n\n")
+        : "";
+
+      let summary = `PDF "${filename}" — ${pages || "?"} page${pages === 1 ? "" : "s"}, ${sizeKb} KB.`;
+      if (extractedText) summary += ` Extracted text: ${textPart}`;
+      if (visionPart) summary += ` Visual analysis of pages: ${visionPart}`;
+      if (!extractedText && !visionPart) {
+        summary += " The document could not be read as text and visual analysis was unavailable. Ask the patient to re-upload a clearer copy.";
+      }
+
       return res.json({
         kind: "pdf",
         filename,
         sizeKb,
         pages,
-        textPreview: text,
-        summary: `PDF "${filename}" — ${pages} page${pages === 1 ? "" : "s"}, ${sizeKb} KB. Extracted text: ${text}`,
+        textPreview: textPart,
+        visionPreview: visionPart || undefined,
+        summary,
       });
     }
 
     if (mimeType.startsWith("image/")) {
-      let visionText = "";
-      try {
-        const resp = await openai.chat.completions.create({
-          model: "gpt-5.4",
-          max_completion_tokens: 600,
-          messages: [
-            {
-              role: "user",
-              content: [
-                { type: "text", text: VISION_PROMPT },
-                { type: "image_url", image_url: { url: dataUrl } },
-              ],
-            },
-          ],
-        });
-        visionText = (resp.choices[0]?.message?.content ?? "").trim();
-      } catch (err) {
-        req.log.error({ err }, "vision analysis failed");
-        visionText = "";
-      }
+      const visionText = await analyzeImageDataUrl(dataUrl, VISION_PROMPT, req.log);
       const fallback = `Image "${filename}" (${sizeKb} KB, ${mimeType}). The patient attached this image alongside their symptoms.`;
       const description = visionText || fallback;
       return res.json({
