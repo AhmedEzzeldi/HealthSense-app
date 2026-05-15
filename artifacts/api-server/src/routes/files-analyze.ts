@@ -15,18 +15,38 @@ const openai = new OpenAI({
 // Spanish discharge summary, etc.) MUST be transliterated/translated so the
 // information is captured regardless of the source language.
 const VISION_PROMPT =
-  "You are a medical screening assistant. The image was uploaded by a patient " +
-  "as part of a symptom description. Describe what you see and any visible " +
-  "medical clues — skin condition (rash, lesion, swelling, color, distribution), " +
-  "wound, X-ray / scan finding, lab report values, prescription text, body part " +
-  "appearance, or visible symptoms. Be specific and concise (3–6 sentences). " +
-  "If the image contains text in any language (Arabic, Chinese, Hindi, Spanish, " +
-  "French, etc.), translate the medically relevant text into English and include " +
-  "the original term in parentheses when useful. " +
-  "If the image does not appear to be medically relevant, say so plainly. " +
-  "Never give a definitive diagnosis — describe findings and suggest what they " +
-  "might indicate. Write the entire response in English regardless of the " +
-  "image's source language.";
+  "You are a medical screening assistant analyzing an image uploaded by a " +
+  "patient. Your job is to VISUALLY interpret what is in the image — you are " +
+  "not an OCR tool. Describe the image in 3–6 specific sentences.\n\n" +
+  "Identify the type of image first (photograph of body part / dermatological " +
+  "photo / X-ray / MRI / CT scan / ultrasound / ECG strip / lab report / " +
+  "prescription / pill or medication / other) and then describe the medically " +
+  "relevant findings:\n" +
+  "- Photographs of skin, wounds, eyes, mouth, or body parts: describe color, " +
+  "  shape, distribution, swelling, discharge, asymmetry, lesion borders, " +
+  "  apparent severity.\n" +
+  "- X-rays / CT / MRI / ultrasound: describe the anatomical region " +
+  "  (brain, chest, knee, abdomen, spine, etc.), the imaging plane " +
+  "  (axial / sagittal / coronal), tissue contrast, and any visible " +
+  "  abnormalities (mass, lesion, hyperintensity / hypointensity, fracture, " +
+  "  effusion, opacity, asymmetry, atrophy, midline shift). For brain MRI " +
+  "  mention sequence type if obvious (T1, T2, FLAIR, DWI). Even if no clear " +
+  "  abnormality is present, describe what regions are shown and that they " +
+  "  appear normal — never refuse to comment.\n" +
+  "- ECG strips: describe rhythm, rate range, ST changes, obvious arrhythmia.\n" +
+  "- Lab reports / prescriptions: list the most important values or drug " +
+  "  names with their numeric values and units when visible.\n\n" +
+  "If the image contains text in any language (Arabic, Chinese, Hindi, " +
+  "Spanish, French, etc.), translate the medically relevant text into English " +
+  "and include the original term in parentheses when useful. The ABSENCE of " +
+  "text is not a problem — interpret the image visually. Never reply with " +
+  "only \"no text detected\" or \"cannot read text\" for an imaging study or " +
+  "photograph; always describe what you see.\n\n" +
+  "If the image does not appear medically relevant, say so plainly. Never " +
+  "give a definitive diagnosis — describe findings and suggest what they " +
+  "might indicate, and recommend confirmation by a qualified clinician. " +
+  "Write the entire response in English regardless of the image's source " +
+  "language.";
 
 interface AnalyzeBody {
   filename?: string;
