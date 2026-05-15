@@ -81,9 +81,23 @@ export default function ReportScreen() {
   // notices, those win.
   type ReportTab = "new" | "mine" | "admin";
   const [activeTab, setActiveTab] = useState<ReportTab>("mine");
+  // Badge bookkeeping: we show the unread count on the "Notices from
+  // admin" tab and clear it the moment the user opens that tab. We
+  // track the count the user has already acknowledged so that if new
+  // notices arrive after they've looked, the badge re-appears with
+  // only the *new* count instead of the total.
+  const [seenAdminCount, setSeenAdminCount] = useState(0);
+  const unreadAdmin = Math.max(0, notifications.length - seenAdminCount);
   useEffect(() => {
-    if (notifications.length > 0) setActiveTab("admin");
-  }, [notifications.length]);
+    if (notifications.length > 0 && seenAdminCount === 0) {
+      setActiveTab("admin");
+    }
+  }, [notifications.length, seenAdminCount]);
+  useEffect(() => {
+    if (activeTab === "admin" && seenAdminCount !== notifications.length) {
+      setSeenAdminCount(notifications.length);
+    }
+  }, [activeTab, notifications.length, seenAdminCount]);
 
   const loadReports = useCallback(async () => {
     if (!user) return;
@@ -286,7 +300,7 @@ export default function ReportScreen() {
           ] satisfies { key: ReportTab; icon: keyof typeof Feather.glyphMap; label: string }[]
         ).map((tab) => {
           const active = activeTab === tab.key;
-          const showBadge = tab.key === "admin" && notifications.length > 0;
+          const showBadge = tab.key === "admin" && unreadAdmin > 0;
           return (
             <TouchableOpacity
               key={tab.key}
@@ -338,7 +352,7 @@ export default function ReportScreen() {
                       fontFamily: "Inter_700Bold",
                     }}
                   >
-                    {notifications.length}
+                    {unreadAdmin}
                   </Text>
                 </View>
               )}
