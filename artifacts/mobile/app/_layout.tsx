@@ -22,7 +22,6 @@ import { SettingsProvider } from "@/context/SettingsContext";
 import { ChatProvider } from "@/context/ChatContext";
 import { ConfirmProvider, useConfirm } from "@/components/ConfirmDialog";
 import { ToastProvider } from "@/components/Toast";
-import { ScreenReaderFab } from "@/components/ScreenReaderFab";
 import { ScreenReaderProvider } from "@/context/ScreenReaderContext";
 import { registerConfirm } from "@/utils/confirm";
 import { useColors } from "@/hooks/useColors";
@@ -149,7 +148,6 @@ function RootLayoutNav() {
       <View style={[webStyles.outer, { backgroundColor: c.muted }]}>
         <View style={[webStyles.inner, { backgroundColor: c.background }]}>
           {stack}
-          <ScreenReaderFab />
         </View>
       </View>
     );
@@ -159,7 +157,6 @@ function RootLayoutNav() {
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <StatusBar barStyle={scheme === "dark" ? "light-content" : "dark-content"} />
       {stack}
-      <ScreenReaderFab />
     </View>
   );
 }

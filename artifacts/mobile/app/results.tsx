@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useHistory } from "@/context/HistoryContext";
+import { HeaderReadButton } from "@/components/HeaderReadButton";
 import { ConfidenceBadge } from "@/components/ConfidenceBadge";
 import { UrgencyBanner } from "@/components/UrgencyBanner";
 import { AppButton } from "@/components/AppButton";
@@ -68,7 +69,29 @@ export default function ResultsScreen() {
           <Feather name="x" size={22} color={c.foreground} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: c.foreground }]}>{t("results.title")}</Text>
-        <View style={styles.backBtn} />
+        <HeaderReadButton
+          getText={() => {
+            const lines: string[] = [];
+            lines.push(
+              t("results.ttsAnalysisBasedOn", {
+                count: symptoms.length,
+                list: symptoms.join(", "),
+              }),
+            );
+            lines.push(t("results.ttsUrgencyLevel", { level: highestUrgency }));
+            results.slice(0, 3).forEach((r, i) => {
+              lines.push(
+                t("results.ttsPossibleCondition", {
+                  num: i + 1,
+                  disease: r.disease,
+                  percent: Math.round(r.confidence * 100),
+                }),
+              );
+              if (r.description) lines.push(r.description);
+            });
+            return lines.join(". ");
+          }}
+        />
       </View>
 
       {isPsych && (

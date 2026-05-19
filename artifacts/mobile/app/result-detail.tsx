@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useHistory } from "@/context/HistoryContext";
 import { useSettings } from "@/context/SettingsContext";
+import { HeaderReadButton } from "@/components/HeaderReadButton";
 import { ConfidenceBadge } from "@/components/ConfidenceBadge";
 import { UrgencyBanner } from "@/components/UrgencyBanner";
 import { AppButton } from "@/components/AppButton";
@@ -98,7 +99,32 @@ export default function ResultDetailScreen() {
             {dateLabel}
           </Text>
         </View>
-        <View style={styles.backBtn} />
+        <HeaderReadButton
+          getText={() => {
+            const lines: string[] = [];
+            lines.push(
+              t("results.ttsAnalysisBasedOn", {
+                count: record.symptoms.length,
+                list: record.symptoms.join(", "),
+              }),
+            );
+            lines.push(t("results.ttsUrgencyLevel", { level: highestUrgency }));
+            record.results.slice(0, 3).forEach((r, i) => {
+              lines.push(
+                t("results.ttsPossibleCondition", {
+                  num: i + 1,
+                  disease: r.disease,
+                  percent: Math.round(r.confidence * 100),
+                }),
+              );
+              if (r.description) lines.push(r.description);
+            });
+            if (noteBullets.length > 0) {
+              lines.push(noteBullets.join(". "));
+            }
+            return lines.join(". ");
+          }}
+        />
       </View>
 
       <ScrollView
