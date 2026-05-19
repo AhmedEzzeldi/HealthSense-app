@@ -24,6 +24,12 @@ export default function ChatsScreen() {
   useReadable(t("a11y.chatsSummary"));
   const toast = useToast();
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;
+  // The bottom tab bar uses `position: absolute` (see (tabs)/_layout.tsx),
+  // so list content scrolls *underneath* it. Without explicit bottom
+  // padding equal to the tab bar height, the last conversation rows are
+  // hidden behind the tab bar and can't be reached by scrolling. Heights
+  // here mirror the tabBarStyle in _layout.tsx (68 native, 84 web).
+  const tabBarHeight = Platform.OS === "web" ? 84 : 68;
   const { sessions, refreshSessions, deleteSession, createSession } = useChat();
 
   useEffect(() => {
@@ -85,9 +91,10 @@ export default function ChatsScreen() {
         keyExtractor={(s) => s.id}
         contentContainerStyle={{
           padding: 16,
-          paddingBottom: insets.bottom + 32,
+          paddingBottom: insets.bottom + tabBarHeight + 24,
           gap: 10,
         }}
+        showsVerticalScrollIndicator={true}
         renderItem={({ item }) => (
           <TouchableOpacity
             style={[styles.row, { backgroundColor: c.card, borderColor: c.border }]}
