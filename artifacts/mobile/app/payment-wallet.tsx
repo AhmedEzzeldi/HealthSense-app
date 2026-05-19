@@ -19,6 +19,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/context/AuthContext";
+import { useSettings } from "@/context/SettingsContext";
+import { isRTLLanguage } from "@/i18n";
 import { useSubscription, type PlanId } from "@/context/SubscriptionContext";
 import { useToast } from "@/components/Toast";
 import { api } from "@/services/api";
@@ -41,6 +43,8 @@ export default function PaymentWalletScreen() {
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const { user } = useAuth();
+  const { settings } = useSettings();
+  const isRTL = isRTLLanguage(settings.language);
   const { refresh } = useSubscription();
   const params = useLocalSearchParams<{ plan?: string; method?: string }>();
   const plan = (params.plan === "pro" || params.plan === "plus" ? params.plan : "plus") as PlanId;
