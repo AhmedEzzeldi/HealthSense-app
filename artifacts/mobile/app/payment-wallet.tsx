@@ -159,19 +159,24 @@ export default function PaymentWalletScreen() {
           <Text style={{ color: c.mutedForeground, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>
             {t("payment.walletTarget")}
           </Text>
-          <View style={{ marginTop: 8, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <View>
+          <View style={styles.phoneRow}>
+            <View style={styles.phoneCol}>
               <Text style={{ color: c.mutedForeground, fontSize: 11 }}>{t("payment.walletPhone")}</Text>
-              <Text style={{ color: c.foreground, fontSize: 22, fontFamily: "Inter_700Bold", letterSpacing: 1 }}>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                style={{ color: c.foreground, fontSize: 20, fontFamily: "Inter_700Bold", letterSpacing: 0.5 }}
+              >
                 {WALLET_PHONE}
               </Text>
             </View>
             <TouchableOpacity
               onPress={copyPhone}
+              accessibilityLabel={t("payment.walletCopy")}
               style={[styles.copyBtn, { backgroundColor: c.primary }]}
             >
               <Feather name="copy" size={14} color="#fff" />
-              <Text style={{ color: "#fff", fontSize: 12, fontWeight: "600" }}>
+              <Text style={styles.copyBtnText} numberOfLines={1}>
                 {t("payment.walletCopy")}
               </Text>
             </TouchableOpacity>
@@ -304,13 +309,30 @@ const styles = StyleSheet.create({
   title: { fontFamily: "Inter_700Bold", fontSize: 20 },
   subtitle: { fontSize: 12, marginTop: 2 },
   walletCard: { borderWidth: 1, borderRadius: 14, padding: 14 },
-  copyBtn: {
+  phoneRow: {
+    marginTop: 8,
     flexDirection: "row",
     alignItems: "center",
+    gap: 10,
+  },
+  phoneCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  copyBtn: {
+    flexShrink: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     gap: 6,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 8,
+  },
+  copyBtnText: {
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "600",
   },
   receiptImg: { width: "100%", height: 200, borderRadius: 10 },
   pickBtn: {
