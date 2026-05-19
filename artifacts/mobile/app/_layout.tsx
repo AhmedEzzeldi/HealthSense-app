@@ -20,6 +20,7 @@ import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { HistoryProvider } from "@/context/HistoryContext";
 import { SettingsProvider } from "@/context/SettingsContext";
 import { ChatProvider } from "@/context/ChatContext";
+import { SubscriptionProvider } from "@/context/SubscriptionContext";
 import { ConfirmProvider, useConfirm } from "@/components/ConfirmDialog";
 import { ToastProvider } from "@/components/Toast";
 import { ScreenReaderProvider } from "@/context/ScreenReaderContext";
@@ -141,6 +142,9 @@ function RootLayoutNav() {
       <Stack.Screen name="clinic-book" options={{ headerShown: false }} />
       <Stack.Screen name="appointments" options={{ headerShown: false }} />
       <Stack.Screen name="(doctor)" options={{ headerShown: false }} />
+      <Stack.Screen name="payment-method" options={{ headerShown: false }} />
+      <Stack.Screen name="payment-card" options={{ headerShown: false }} />
+      <Stack.Screen name="payment-wallet" options={{ headerShown: false }} />
     </Stack>
   );
 
@@ -236,13 +240,15 @@ export default function RootLayout() {
                   <AuthProvider>
                     <SettingsProvider>
                       <TextScaleBridge />
-                      <HistoryProvider>
-                        <ChatProvider>
-                          <ScreenReaderProvider>
-                            <RootLayoutNav />
-                          </ScreenReaderProvider>
-                        </ChatProvider>
-                      </HistoryProvider>
+                      <SubscriptionProvider>
+                        <HistoryProvider>
+                          <ChatProvider>
+                            <ScreenReaderProvider>
+                              <RootLayoutNav />
+                            </ScreenReaderProvider>
+                          </ChatProvider>
+                        </HistoryProvider>
+                      </SubscriptionProvider>
                     </SettingsProvider>
                   </AuthProvider>
                 </ConfirmProvider>

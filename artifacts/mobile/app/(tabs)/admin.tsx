@@ -21,7 +21,28 @@ import { useToast } from "@/components/Toast";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/services/api";
 
-type Tab = "dashboard" | "users" | "diseases" | "models" | "audit" | "flags";
+type Tab = "dashboard" | "users" | "diseases" | "models" | "audit" | "flags" | "subs";
+
+interface AdminSubPayment {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  plan: "plus" | "pro";
+  amountEgp: number;
+  method: string;
+  status: "pending" | "approved" | "rejected";
+  cardHolderName: string | null;
+  cardLast4: string | null;
+  senderName: string | null;
+  senderPhone: string | null;
+  receiptDataUrl: string | null;
+  notes: string | null;
+  submittedAt: string;
+  reviewedAt: string | null;
+  reviewedByName: string | null;
+  reviewNote: string | null;
+}
 
 interface FlagReply {
   id: string;
@@ -192,6 +213,7 @@ export default function AdminScreen() {
           : tt("admin.tabFlags"),
       icon: "alert-octagon",
     },
+    { key: "subs", label: tt("adminSubs.tab"), icon: "credit-card" },
   ];
 
   async function flagAction(
@@ -315,6 +337,7 @@ export default function AdminScreen() {
         {loaded && activeTab === "flags" && (
           <FlagsTab flags={flags} onAction={flagAction} />
         )}
+        {activeTab === "subs" && <SubsTab adminId={user?.id} adminName={user?.name} />}
       </ScrollView>
     </View>
   );
@@ -2101,6 +2124,298 @@ function AddDoctorModal({
       </View>
     </Modal>
   );
+}
+
+function SubsTab({ adminId, adminName }: { adminId?: string; adminName?: string }) {
+  const c = useColors();
+  const { t } = useTranslation();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [payments, setPayments] = useState<AdminSubPayment[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [filter, setFilter] = useState<"pending" | "approved" | "rejected" | "all">("pending");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [viewReceipt, setViewReceipt] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!adminId) return;
+    try {
+      const res = await api.get<{ payments: AdminSubPayment[] }>(
+        `/subscriptions/admin/payments?adminId=${encodeURIComponent(adminId)}&status=${filter}`,
+      );
+      setPayments(res.payments);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setLoaded(true);
+    }
+  }, [adminId, filter, toast]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function approve(p: AdminSubPayment) {
+    if (!adminId) return;
+    const ok = await confirm({
+      title: t("adminSubs.confirmApproveTitle"),
+      message: t("adminSubs.confirmApproveMsg", {
+        plan: t(`plans.${p.plan}`),
+        user: p.userName,
+      }),
+      confirmText: t("adminSubs.approve"),
+    });
+    if (!ok) return;
+    setBusyId(p.id);
+    try {
+      await api.post(`/subscriptions/admin/payments/${p.id}/approve`, {
+        adminId,
+        adminName: adminName ?? "Admin",
+      });
+      toast.success(t("adminSubs.approveSuccess"));
+      await load();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function reject(p: AdminSubPayment) {
+    if (!adminId) return;
+    const ok = await confirm({
+      title: t("adminSubs.confirmRejectTitle"),
+      message: t("adminSubs.confirmRejectMsg"),
+      confirmText: t("adminSubs.reject"),
+      destructive: true,
+    });
+    if (!ok) return;
+    setBusyId(p.id);
+    try {
+      await api.post(`/subscriptions/admin/payments/${p.id}/reject`, {
+        adminId,
+        adminName: adminName ?? "Admin",
+      });
+      toast.success(t("adminSubs.rejectSuccess"));
+      await load();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const filters: typeof filter[] = ["pending", "approved", "rejected", "all"];
+
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={[{ color: c.foreground, fontFamily: "Inter_700Bold", fontSize: 18 }]}>
+        {t("adminSubs.title")}
+      </Text>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        {filters.map((f) => (
+          <TouchableOpacity
+            key={f}
+            onPress={() => setFilter(f)}
+            style={{
+              paddingHorizontal: 14,
+              paddingVertical: 8,
+              borderRadius: 16,
+              borderWidth: 1,
+              backgroundColor: filter === f ? c.primary : "transparent",
+              borderColor: filter === f ? c.primary : c.border,
+            }}
+          >
+            <Text
+              style={{
+                color: filter === f ? "#fff" : c.mutedForeground,
+                fontSize: 12,
+                fontWeight: "600",
+              }}
+            >
+              {t(`adminSubs.${f}`)}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+
+      {!loaded && (
+        <View style={{ paddingVertical: 30, alignItems: "center" }}>
+          <ActivityIndicator color={c.primary} />
+        </View>
+      )}
+      {loaded && payments.length === 0 && (
+        <Text style={{ color: c.mutedForeground, textAlign: "center", padding: 20 }}>
+          {t("adminSubs.empty")}
+        </Text>
+      )}
+
+      {payments.map((p) => (
+        <View
+          key={p.id}
+          style={{
+            backgroundColor: c.card,
+            borderColor: c.border,
+            borderWidth: 1,
+            borderRadius: 12,
+            padding: 14,
+            gap: 8,
+          }}
+        >
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: c.foreground, fontFamily: "Inter_700Bold", fontSize: 15 }}>
+                {p.userName}
+              </Text>
+              <Text style={{ color: c.mutedForeground, fontSize: 11 }}>{p.userEmail}</Text>
+            </View>
+            <View
+              style={{
+                paddingHorizontal: 8,
+                paddingVertical: 4,
+                borderRadius: 6,
+                backgroundColor:
+                  (p.status === "approved" ? c.success : p.status === "rejected" ? c.destructive : c.warning) +
+                  "20",
+              }}
+            >
+              <Text
+                style={{
+                  color:
+                    p.status === "approved" ? c.success : p.status === "rejected" ? c.destructive : c.warning,
+                  fontSize: 11,
+                  fontWeight: "700",
+                }}
+              >
+                {t(`adminSubs.${p.status}`)}
+              </Text>
+            </View>
+          </View>
+
+          <KV label={t("adminSubs.plan")} value={t(`plans.${p.plan}`)} />
+          <KV label={t("adminSubs.amount")} value={`${p.amountEgp} EGP`} />
+          <KV label={t("adminSubs.method")} value={p.method.replace(/_/g, " ")} />
+          <KV label={t("adminSubs.submitted")} value={fmtDateTimeAdmin(p.submittedAt)} />
+          {p.cardHolderName && (
+            <KV label={t("adminSubs.cardHolder")} value={p.cardHolderName} />
+          )}
+          {p.cardLast4 && <KV label={t("adminSubs.cardLast4")} value={`•••• ${p.cardLast4}`} />}
+          {p.senderName && <KV label={t("adminSubs.sender")} value={p.senderName} />}
+          {p.senderPhone && <KV label={t("adminSubs.senderPhone")} value={p.senderPhone} />}
+          {p.notes && <KV label={t("adminSubs.notes")} value={p.notes} />}
+          {p.reviewedByName && (
+            <Text style={{ color: c.mutedForeground, fontSize: 11, fontStyle: "italic" }}>
+              {t("adminSubs.reviewedBy", { name: p.reviewedByName })}
+            </Text>
+          )}
+
+          {p.receiptDataUrl && (
+            <TouchableOpacity
+              onPress={() => setViewReceipt(p.receiptDataUrl)}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                alignSelf: "flex-start",
+                paddingVertical: 6,
+              }}
+            >
+              <Feather name="image" size={14} color={c.primary} />
+              <Text style={{ color: c.primary, fontSize: 12, fontWeight: "600" }}>
+                {t("adminSubs.viewReceipt")}
+              </Text>
+            </TouchableOpacity>
+          )}
+
+          {p.status === "pending" && (
+            <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
+              <TouchableOpacity
+                onPress={() => approve(p)}
+                disabled={busyId === p.id}
+                style={{
+                  flex: 1,
+                  paddingVertical: 10,
+                  backgroundColor: c.success,
+                  borderRadius: 8,
+                  alignItems: "center",
+                  opacity: busyId === p.id ? 0.6 : 1,
+                }}
+              >
+                <Text style={{ color: "#fff", fontSize: 12, fontWeight: "700" }}>
+                  {t("adminSubs.approve")}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => reject(p)}
+                disabled={busyId === p.id}
+                style={{
+                  flex: 1,
+                  paddingVertical: 10,
+                  backgroundColor: c.destructive,
+                  borderRadius: 8,
+                  alignItems: "center",
+                  opacity: busyId === p.id ? 0.6 : 1,
+                }}
+              >
+                <Text style={{ color: "#fff", fontSize: 12, fontWeight: "700" }}>
+                  {t("adminSubs.reject")}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+      ))}
+
+      <Modal
+        visible={!!viewReceipt}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setViewReceipt(null)}
+      >
+        <TouchableOpacity
+          onPress={() => setViewReceipt(null)}
+          activeOpacity={1}
+          style={{
+            flex: 1,
+            backgroundColor: "rgba(0,0,0,0.85)",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 20,
+          }}
+        >
+          {viewReceipt && (
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            <View style={{ width: "100%", height: "80%" }}>
+              {/* react-native Image */}
+              {React.createElement(require("react-native").Image, {
+                source: { uri: viewReceipt },
+                style: { width: "100%", height: "100%" },
+                resizeMode: "contain",
+              })}
+            </View>
+          )}
+        </TouchableOpacity>
+      </Modal>
+    </View>
+  );
+}
+
+function KV({ label, value }: { label: string; value: string }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: "row", gap: 6 }}>
+      <Text style={{ color: c.mutedForeground, fontSize: 12, minWidth: 90 }}>{label}</Text>
+      <Text style={{ color: c.foreground, fontSize: 12, flex: 1, fontWeight: "500" }}>{value}</Text>
+    </View>
+  );
+}
+
+function fmtDateTimeAdmin(iso: string) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  return d.toLocaleString();
 }
 
 const styles = StyleSheet.create({

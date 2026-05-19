@@ -23,6 +23,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { useHistory } from "@/context/HistoryContext";
 import { useChat, type ChatAttachment, type ChatMessage } from "@/context/ChatContext";
+import { useSubscription, parseQuotaError } from "@/context/SubscriptionContext";
 import { useSettings } from "@/context/SettingsContext";
 import { useColors } from "@/hooks/useColors";
 import { useToast } from "@/components/Toast";
@@ -49,6 +50,7 @@ export default function SymptomWizardScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { addRecord } = useHistory();
+  const { applyQuota } = useSubscription();
   const { settings } = useSettings();
   const { createSession, loadMessages, sendMessage, sessions } = useChat();
   const toast = useToast();
@@ -228,6 +230,19 @@ export default function SymptomWizardScreen() {
           );
         } catch (e) {
           setMessages((prev) => prev.filter((m) => m.id !== optimistic.id));
+          const status = (e as { status?: number }).status;
+          if (status === 402) {
+            const parsed = parseQuotaError(e);
+            if (parsed) applyQuota(parsed.quota);
+            toast.error(
+              t("plans.overQuotaAttachments", {
+                limit: parsed?.quota.attachmentsLimit ?? 5,
+                plan: t(`plans.${parsed?.quota.plan ?? "free"}`),
+              }),
+            );
+            router.push("/(tabs)/plans");
+            return;
+          }
           throw e;
         } finally {
           setSending(false);
@@ -622,12 +637,33 @@ export default function SymptomWizardScreen() {
     const isPsych = isPsychDisease(results[0]?.disease ?? "");
 
     if (user) {
-      const record = await addRecord({
-        userId: user.id,
-        symptoms: collectedSymptoms,
-        results,
-        notes,
-      });
+      let record;
+      try {
+        record = await addRecord({
+          userId: user.id,
+          symptoms: collectedSymptoms,
+          results,
+          notes,
+        });
+      } catch (e) {
+        const status = (e as { status?: number }).status;
+        if (status === 402) {
+          const parsed = parseQuotaError(e);
+          if (parsed) applyQuota(parsed.quota);
+          toast.error(
+            t("plans.overQuotaDiagnoses", {
+              limit: parsed?.quota.diagnosesLimit ?? 5,
+              plan: t(`plans.${parsed?.quota.plan ?? "free"}`),
+            }),
+          );
+          setAnalyzing(false);
+          router.push("/(tabs)/plans");
+          return;
+        }
+        toast.error((e as Error).message);
+        setAnalyzing(false);
+        return;
+      }
       if (settings.pushEnabled && results[0]) {
         notifyAnalysisComplete({
           disease: results[0].disease,

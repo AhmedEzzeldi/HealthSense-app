@@ -4,6 +4,10 @@ import { db, fileAttachmentsTable, usersTable } from "@workspace/db";
 import { randomId } from "../lib/id";
 import { classifySafety } from "../lib/safety";
 import { recordNsfwViolation } from "./chat";
+import {
+  assertAndConsumeQuota,
+  QuotaExceededError,
+} from "../lib/subscriptionUsage";
 
 const router: IRouter = Router();
 
@@ -16,6 +20,22 @@ router.post("/", async (req, res) => {
   if (typeof dataUrl !== "string" || dataUrl.length > 6_000_000) {
     return res.status(413).json({ error: "Attachment too large (max ~4 MB)" });
   }
+
+  // Strict plan enforcement — same model as diagnoses. We count the upload
+  // BEFORE writing so a quota-exhausted user never sees their file land.
+  try {
+    await assertAndConsumeQuota(String(userId), "attachments");
+  } catch (e) {
+    if (e instanceof QuotaExceededError) {
+      return res.status(402).json({
+        error: "Attachment quota exceeded",
+        quota: e.summary,
+        resource: "attachments",
+      });
+    }
+    throw e;
+  }
+
   const id = randomId("att");
   const inserted = await db
     .insert(fileAttachmentsTable)

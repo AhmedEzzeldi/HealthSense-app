@@ -41,8 +41,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
         "error" in body &&
         (body as { error: string }).error) ||
       `Request failed (${res.status})`;
-    const err = new Error(String(errMsg)) as Error & { status?: number };
+    const err = new Error(String(errMsg)) as Error & {
+      status?: number;
+      body?: unknown;
+    };
     err.status = res.status;
+    // Preserve the parsed response body so callers can recover structured
+    // server data (e.g. quota info on 402 Payment Required).
+    err.body = body;
     throw err;
   }
   return body as T;

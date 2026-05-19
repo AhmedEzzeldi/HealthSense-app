@@ -2,6 +2,10 @@ import { Router, type IRouter } from "express";
 import { desc, eq } from "drizzle-orm";
 import { db, historyRecordsTable, auditLogsTable } from "@workspace/db";
 import { randomId } from "../lib/id";
+import {
+  assertAndConsumeQuota,
+  QuotaExceededError,
+} from "../lib/subscriptionUsage";
 
 const router: IRouter = Router();
 
@@ -21,6 +25,21 @@ router.post("/", async (req, res) => {
   if (!userId || !Array.isArray(symptoms) || !Array.isArray(results)) {
     return res.status(400).json({ error: "userId, symptoms, results are required" });
   }
+
+  // Strict plan enforcement — diagnoses are server-counted so a tampered
+  // client cannot bypass the limit. Returns HTTP 402 with the current
+  // quota summary so the mobile UI can show an upgrade prompt.
+  try {
+    await assertAndConsumeQuota(String(userId), "diagnoses");
+  } catch (e) {
+    if (e instanceof QuotaExceededError) {
+      return res
+        .status(402)
+        .json({ error: "Diagnosis quota exceeded", quota: e.summary, resource: "diagnoses" });
+    }
+    throw e;
+  }
+
   const id = randomId("hist");
   const inserted = await db
     .insert(historyRecordsTable)

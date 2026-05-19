@@ -15,3 +15,4 @@ export * from "./doctors";
 export * from "./appointments";
 export * from "./fileAttachments";
 export * from "./scanRecommendations";
+export * from "./subscriptions";

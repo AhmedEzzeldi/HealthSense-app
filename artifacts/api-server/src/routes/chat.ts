@@ -18,6 +18,10 @@ import { anthropic } from "@workspace/integrations-anthropic-ai";
 import { randomId } from "../lib/id";
 import { logger } from "../lib/logger";
 import { classifySafety, safetyResponseFor } from "../lib/safety";
+import {
+  assertAndConsumeQuota,
+  QuotaExceededError,
+} from "../lib/subscriptionUsage";
 
 const router: IRouter = Router();
 
@@ -271,6 +275,9 @@ router.post("/sessions/:id/messages", async (req, res) => {
       : null;
   const userMeta = safeAttachment ? { attachment: safeAttachment } : null;
 
+  // Verify the session exists AND belongs to the caller before touching any
+  // quota counters. Otherwise an attacker could burn another user's
+  // attachment quota by spamming sends with their userId.
   const sessionRows = await db
     .select()
     .from(chatSessionsTable)
@@ -280,6 +287,25 @@ router.post("/sessions/:id/messages", async (req, res) => {
   const session = sessionRows[0]!;
   if (session.userId !== String(userId)) {
     return res.status(403).json({ error: "Forbidden" });
+  }
+
+  // Strict plan enforcement for attachments: every message that carries an
+  // attachment (image / pdf / file / voice) consumes one attachment from
+  // the user's monthly quota. Done AFTER ownership check and BEFORE the
+  // message persist so an over-quota user simply gets 402 and can upgrade.
+  if (safeAttachment) {
+    try {
+      await assertAndConsumeQuota(String(userId), "attachments");
+    } catch (e) {
+      if (e instanceof QuotaExceededError) {
+        return res.status(402).json({
+          error: "Attachment quota exceeded",
+          quota: e.summary,
+          resource: "attachments",
+        });
+      }
+      throw e;
+    }
   }
 
   const trimmed = content.trim();

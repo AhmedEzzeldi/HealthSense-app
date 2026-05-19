@@ -119,6 +119,19 @@ export default function TabLayout() {
             ),
         }}
       />
+      <Tabs.Screen
+        name="plans"
+        options={{
+          title: t("tabs.plans"),
+          href: isAdmin || isDoctor ? null : "/(tabs)/plans",
+          tabBarIcon: ({ color }) =>
+            isIOS ? (
+              <SymbolView name="creditcard" tintColor={color} size={22} />
+            ) : (
+              <Feather name="credit-card" size={22} color={color} />
+            ),
+        }}
+      />
     </Tabs>
   );
 }
