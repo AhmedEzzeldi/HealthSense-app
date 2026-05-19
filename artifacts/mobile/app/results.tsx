@@ -159,6 +159,38 @@ export default function ResultsScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "flex-start",
+            gap: 10,
+            padding: 12,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: c.warning,
+            backgroundColor: c.warning + "12",
+          }}
+        >
+          <Feather name="alert-triangle" size={18} color={c.warning} />
+          <View style={{ flex: 1 }}>
+            <Text
+              style={{
+                color: c.warning,
+                fontFamily: "Inter_700Bold",
+                fontSize: 12,
+                textTransform: "uppercase",
+                letterSpacing: 0.3,
+                marginBottom: 2,
+              }}
+            >
+              {t("results.aiGeneratedTag")}
+            </Text>
+            <Text style={{ color: c.foreground, fontSize: 12, lineHeight: 17 }}>
+              {t("results.disclaimer")}
+            </Text>
+          </View>
+        </View>
+
         <View style={[styles.symptomsBox, { backgroundColor: c.muted, borderColor: c.border }]}>
           <Text style={[styles.symptomsLabel, { color: c.mutedForeground }]}>
             {t("results.basedOn", { count: symptoms.length })}
@@ -216,12 +248,6 @@ export default function ResultsScreen() {
           />
         </View>
 
-        <View style={[styles.disclaimer, { backgroundColor: c.muted }]}>
-          <Feather name="alert-triangle" size={14} color={c.warning} />
-          <Text style={[styles.disclaimerText, { color: c.mutedForeground }]}>
-            {t("results.disclaimer")}
-          </Text>
-        </View>
       </ScrollView>
     </View>
   );
