@@ -44,6 +44,7 @@ const en = {
       "You cannot use HealthSense while banned. Contact support if you believe this is a mistake.",
     replyPlaceholder: "Reply…",
     adminReply: "Admin",
+    reasonFromAdmin: "Reason from admin",
     warningConsequencesTitle: "What happens next",
     warningConsequencesBody:
       "Your account will be banned if it is flagged again for {{reason}}.",

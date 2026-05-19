@@ -584,9 +584,40 @@ export default function ReportScreen() {
                     {fmt(n.createdAt)}
                   </Text>
                   {n.adminNote ? (
-                    <Text style={{ color: c.foreground, fontSize: 13, marginTop: 4 }}>
-                      {n.adminNote}
-                    </Text>
+                    <View
+                      style={{
+                        marginTop: 8,
+                        backgroundColor: accent + "10",
+                        borderLeftWidth: 3,
+                        borderLeftColor: accent,
+                        borderRadius: 8,
+                        paddingVertical: 8,
+                        paddingHorizontal: 10,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: accent,
+                          fontSize: 11,
+                          fontFamily: "Inter_700Bold",
+                          marginBottom: 4,
+                          textTransform: "uppercase",
+                          letterSpacing: 0.3,
+                        }}
+                      >
+                        {t("report.reasonFromAdmin")}
+                      </Text>
+                      <Text
+                        style={{
+                          color: c.foreground,
+                          fontSize: 14,
+                          lineHeight: 20,
+                          fontFamily: "Inter_500Medium",
+                        }}
+                      >
+                        {n.adminNote}
+                      </Text>
+                    </View>
                   ) : null}
                   {(n.replies ?? [])
                     .filter((rep) => rep.authorRole === "admin")

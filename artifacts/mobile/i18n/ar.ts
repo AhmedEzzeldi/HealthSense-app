@@ -46,6 +46,7 @@ const ar: Translations = {
       "لا يمكنك استخدام هيلث سينس أثناء الحظر. تواصل مع الدعم إذا كنت تعتقد أن هذا خطأ.",
     replyPlaceholder: "رد…",
     adminReply: "المشرف",
+    reasonFromAdmin: "سبب التحذير من الإدارة",
     warningConsequencesTitle: "ما الذي سيحدث لاحقًا",
     warningConsequencesBody:
       "سيتم حظر حسابك إذا تم الإبلاغ عنه مرة أخرى بسبب {{reason}}.",
