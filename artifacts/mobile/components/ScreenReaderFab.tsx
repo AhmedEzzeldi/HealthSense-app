@@ -159,13 +159,20 @@ export function ScreenReaderFab() {
     return null;
   }
 
+  // Only render when the active screen has actually registered readable
+  // content via `useReadable(...)`. Otherwise the FAB sits on top of pages
+  // with nothing to say (forms, blank states, modals), which is just noise.
+  if (!text || !text.trim()) {
+    return null;
+  }
+
   const onPress = () => {
     if (speaking) {
       Speech.stop();
       setSpeaking(false);
       return;
     }
-    const toRead = (text && text.trim()) || t("a11y.readNothing");
+    const toRead = text.trim();
     const isArabic = i18n.language?.startsWith("ar");
     const langCode = isArabic ? "ar-SA" : "en-US";
 
