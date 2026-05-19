@@ -1,8 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
-import * as Speech from "expo-speech";
-import { useSettings } from "@/context/SettingsContext";
+import React, { useMemo } from "react";
 import {
   Platform,
   ScrollView,
@@ -14,7 +12,6 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useHistory } from "@/context/HistoryContext";
-import { useToast } from "@/components/Toast";
 import { ConfidenceBadge } from "@/components/ConfidenceBadge";
 import { UrgencyBanner } from "@/components/UrgencyBanner";
 import { AppButton } from "@/components/AppButton";
@@ -28,17 +25,8 @@ export default function ResultsScreen() {
   const { t } = useTranslation();
   const { recordId, inline, psych } = useLocalSearchParams<{ recordId?: string; inline?: string; psych?: string }>();
   const { records } = useHistory();
-  const { settings } = useSettings();
-  const toast = useToast();
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;
-  const [speaking, setSpeaking] = useState(false);
   const isPsych = psych === "1";
-
-  useEffect(() => {
-    return () => {
-      Speech.stop();
-    };
-  }, []);
 
   const { symptoms, results } = useMemo<{ symptoms: string[]; results: PredictionResult[] }>(() => {
     if (recordId) {
@@ -56,7 +44,6 @@ export default function ResultsScreen() {
     return { symptoms: [], results: [] };
   }, [recordId, inline, records]);
 
-  const topResult = results[0];
   const highestUrgency = results.reduce<"monitor" | "advice" | "urgent">(
     (acc, r) => {
       const order = { monitor: 0, advice: 1, urgent: 2 };
@@ -64,54 +51,6 @@ export default function ResultsScreen() {
     },
     "monitor"
   );
-
-  async function toggleSpeak() {
-    try {
-      if (speaking) {
-        Speech.stop();
-        setSpeaking(false);
-        return;
-      }
-      const lang = settings.language === "ar" ? "ar-SA" : "en-US";
-      const isArabic = lang.startsWith("ar");
-      let voiceURI: string | null = null;
-      if (Platform.OS === "web" && typeof window !== "undefined" && window.speechSynthesis) {
-        const voices = window.speechSynthesis.getVoices() || [];
-        const prefix = lang.split("-")[0]!.toLowerCase();
-        const match =
-          voices.find((v) => v.lang?.toLowerCase() === lang.toLowerCase()) ||
-          voices.find((v) => v.lang?.toLowerCase().startsWith(prefix));
-        if (!match) {
-          if (isArabic) {
-            toast.error(t("a11y.noArabicVoice"));
-          } else {
-            toast.error(t("a11y.noEnglishVoice"));
-          }
-          return;
-        }
-        voiceURI = match.voiceURI;
-      }
-      const lines: string[] = [];
-      lines.push(t("results.ttsAnalysisBasedOn", { count: symptoms.length, list: symptoms.join(", ") }));
-      lines.push(t("results.ttsUrgencyLevel", { level: highestUrgency }));
-      results.slice(0, 3).forEach((r, i) => {
-        lines.push(
-          t("results.ttsPossibleCondition", { num: i + 1, disease: r.disease, percent: Math.round(r.confidence * 100) }),
-        );
-        if (r.description) lines.push(r.description);
-      });
-      setSpeaking(true);
-      Speech.speak(lines.join(". "), {
-        language: lang,
-        ...(voiceURI ? { voice: voiceURI } : {}),
-        onDone: () => setSpeaking(false),
-        onStopped: () => setSpeaking(false),
-        onError: () => setSpeaking(false),
-      });
-    } catch {
-      setSpeaking(false);
-    }
-  }
 
   return (
     <View style={[styles.flex, { backgroundColor: c.background }]}>
@@ -129,18 +68,7 @@ export default function ResultsScreen() {
           <Feather name="x" size={22} color={c.foreground} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: c.foreground }]}>{t("results.title")}</Text>
-        <TouchableOpacity
-          onPress={toggleSpeak}
-          style={styles.backBtn}
-          accessibilityLabel={speaking ? t("results.stopReading") : t("results.readAloud")}
-          hitSlop={8}
-        >
-          <Feather
-            name={speaking ? "volume-x" : "volume-2"}
-            size={22}
-            color={speaking ? c.destructive : c.primary}
-          />
-        </TouchableOpacity>
+        <View style={styles.backBtn} />
       </View>
 
       {isPsych && (
