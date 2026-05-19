@@ -156,31 +156,36 @@ export default function PaymentWalletScreen() {
         </Text>
 
         <View style={[styles.walletCard, { backgroundColor: c.primary + "10", borderColor: c.primary }]}>
+          <TouchableOpacity
+            onPress={copyPhone}
+            accessibilityLabel={t("payment.walletCopy")}
+            style={[
+              styles.copyBtn,
+              { backgroundColor: c.primary },
+              isRTL ? { left: 12 } : { right: 12 },
+            ]}
+          >
+            <Feather name="copy" size={14} color="#fff" />
+            <Text style={styles.copyBtnText} numberOfLines={1}>
+              {t("payment.walletCopy")}
+            </Text>
+          </TouchableOpacity>
+
           <Text style={{ color: c.mutedForeground, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>
             {t("payment.walletTarget")}
           </Text>
-          <View style={styles.phoneRow}>
-            <View style={styles.phoneCol}>
-              <Text style={{ color: c.mutedForeground, fontSize: 11 }}>{t("payment.walletPhone")}</Text>
-              <Text
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                style={{ color: c.foreground, fontSize: 20, fontFamily: "Inter_700Bold", letterSpacing: 0.5 }}
-              >
-                {WALLET_PHONE}
-              </Text>
-            </View>
-            <TouchableOpacity
-              onPress={copyPhone}
-              accessibilityLabel={t("payment.walletCopy")}
-              style={[styles.copyBtn, { backgroundColor: c.primary }]}
-            >
-              <Feather name="copy" size={14} color="#fff" />
-              <Text style={styles.copyBtnText} numberOfLines={1}>
-                {t("payment.walletCopy")}
-              </Text>
-            </TouchableOpacity>
-          </View>
+
+          <Text style={{ color: c.mutedForeground, fontSize: 11, marginTop: 10 }}>
+            {t("payment.walletPhone")}
+          </Text>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            style={{ color: c.foreground, fontSize: 22, fontFamily: "Inter_700Bold", letterSpacing: 1 }}
+          >
+            {WALLET_PHONE}
+          </Text>
+
           <Text style={{ color: c.mutedForeground, fontSize: 11, marginTop: 10 }}>
             {t("payment.walletName")}
           </Text>
@@ -308,19 +313,10 @@ const styles = StyleSheet.create({
   backBtn: { padding: 6 },
   title: { fontFamily: "Inter_700Bold", fontSize: 20 },
   subtitle: { fontSize: 12, marginTop: 2 },
-  walletCard: { borderWidth: 1, borderRadius: 14, padding: 14 },
-  phoneRow: {
-    marginTop: 8,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  phoneCol: {
-    flex: 1,
-    minWidth: 0,
-  },
+  walletCard: { borderWidth: 1, borderRadius: 14, padding: 14, position: "relative" },
   copyBtn: {
-    flexShrink: 0,
+    position: "absolute",
+    top: 12,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -328,6 +324,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 8,
+    zIndex: 2,
   },
   copyBtnText: {
     color: "#fff",
