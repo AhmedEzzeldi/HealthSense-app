@@ -134,22 +134,55 @@ export function predictDiseases(input: PredictionInput): PredictionResult[] {
     ];
   }
 
-  const maxScore = topK[0].score;
+  // Honest confidence scoring — no more "always 97%".
+  //
+  // We combine three real signals so the patient sees a number that actually
+  // reflects how strong the evidence is:
+  //   • precision: of what the patient told us, how much points at this disease
+  //   • recall:    of this disease's classic symptoms, how many the patient has
+  //   • evidence:  small symptom counts must dampen confidence (1 symptom is
+  //                NEVER strong evidence, no matter how perfect the match)
+  //
+  // We hard-cap at 0.85 because a rule-based symptom screener should never
+  // claim near-certainty — that would mislead the patient. Even a perfect
+  // 4/4 match on a textbook flu pattern tops out around 80%.
+  return topK.map((item) => {
+    const diseaseSymptomCount =
+      DISEASE_DB[item.disease]?.relatedSymptoms.length || 1;
+    const matchedCount = item.matchedSymptoms.length;
+    const precision = matchedCount / Math.max(symptoms.length, 1);
+    const recall = matchedCount / diseaseSymptomCount;
+    const f1 =
+      precision + recall > 0 ? (2 * precision * recall) / (precision + recall) : 0;
 
-  return topK.map((item, index) => {
-    const normalizedConf = Math.max(0.3, Math.min(0.97, item.score / maxScore * (1 - index * 0.15)));
+    // Evidence dampener — caps confidence on tiny symptom sets so that 1
+    // matched symptom can't produce a high number. Full weight requires ~4
+    // matched symptoms.
+    const evidenceWeight = Math.min(1, matchedCount / 4);
+
+    const raw = f1 * evidenceWeight;
+    // Realistic band: floor 0.15 (avoid useless 2% noise), ceiling 0.85
+    // (this is a screening hint, not a diagnosis — never claim certainty).
+    const confidence = Math.max(0.15, Math.min(0.85, raw));
+
     let urgencyLevel: "monitor" | "advice" | "urgent" = "monitor";
-    if (normalizedConf >= 0.75) {
-      const urgentDiseases = ["Pneumonia", "Appendicitis", "Dengue Fever", "Malaria", "Hypertension"];
+    if (confidence >= 0.6) {
+      const urgentDiseases = [
+        "Pneumonia",
+        "Appendicitis",
+        "Dengue Fever",
+        "Malaria",
+        "Hypertension",
+      ];
       if (urgentDiseases.includes(item.disease)) urgencyLevel = "urgent";
       else urgencyLevel = "advice";
-    } else if (normalizedConf >= 0.5) {
+    } else if (confidence >= 0.4) {
       urgencyLevel = "advice";
     }
 
     return {
       disease: item.disease,
-      confidence: normalizedConf,
+      confidence,
       description: DISEASE_DB[item.disease]?.description || "",
       urgencyLevel,
       keySymptoms: item.matchedSymptoms,
