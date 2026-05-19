@@ -440,8 +440,6 @@ export default function HospitalsScreen() {
             icon="clock"
             onPress={() => setOpenOnly((v) => !v)}
           />
-          <View style={{ flex: 1 }} />
-          <SortPill value={sort} onChange={setSort} />
         </View>
 
         <FilterChipRow label={t("hospitals.priceLabel")} icon="dollar-sign">
