@@ -2,7 +2,6 @@ import { Feather } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import Fuse from "fuse.js";
 import React, { useEffect, useMemo, useState } from "react";
-import { Picker } from "@react-native-picker/picker";
 import {
   ActivityIndicator,
   FlatList,
@@ -445,80 +444,29 @@ export default function HospitalsScreen() {
           <SortPill value={sort} onChange={setSort} />
         </View>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 6, alignItems: "center", paddingRight: 12 }}
-        >
-          {PRICE_TIERS.map((tier) => {
-            const active = priceTier === tier.key;
-            return (
-              <TouchableOpacity
-                key={tier.key}
-                onPress={() => setPriceTier(tier.key)}
-                style={[
-                  styles.cityPill,
-                  {
-                    backgroundColor: active ? c.primary : c.card,
-                    borderColor: active ? c.primary : c.border,
-                  },
-                ]}
-              >
-                <Feather
-                  name="dollar-sign"
-                  size={11}
-                  color={active ? c.primaryForeground : c.mutedForeground}
-                />
-                <Text
-                  style={[
-                    styles.cityPillText,
-                    { color: active ? c.primaryForeground : c.foreground },
-                  ]}
-                >
-                  {t(tier.labelKey)}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+        <FilterChipRow label={t("hospitals.priceLabel")} icon="dollar-sign">
+          {PRICE_TIERS.map((tier) => (
+            <Chip
+              key={tier.key}
+              active={priceTier === tier.key}
+              activeBg={c.primary}
+              onPress={() => setPriceTier(tier.key)}
+              label={t(tier.labelKey)}
+            />
+          ))}
+        </FilterChipRow>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 6, alignItems: "center", paddingRight: 12 }}
-        >
-          {[0, 3, 4, 4.5].map((r) => {
-            const active = minRating === r;
-            const label = r === 0 ? t("hospitals.anyRating") : `${r}★+`;
-            return (
-              <TouchableOpacity
-                key={r}
-                onPress={() => setMinRating(r)}
-                style={[
-                  styles.cityPill,
-                  {
-                    backgroundColor: active ? c.warning : c.card,
-                    borderColor: active ? c.warning : c.border,
-                  },
-                ]}
-              >
-                <Feather
-                  name="star"
-                  size={11}
-                  color={active ? c.primaryForeground : c.mutedForeground}
-                />
-                <Text
-                  style={[
-                    styles.cityPillText,
-                    { color: active ? c.primaryForeground : c.foreground },
-                  ]}
-                >
-                  {label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+        <FilterChipRow label={t("hospitals.ratingLabel")} icon="star">
+          {[0, 3, 4, 4.5].map((r) => (
+            <Chip
+              key={r}
+              active={minRating === r}
+              activeBg={c.warning}
+              onPress={() => setMinRating(r)}
+              label={r === 0 ? t("hospitals.anyRating") : `${r}★+`}
+            />
+          ))}
+        </FilterChipRow>
 
         {coordsApprox && (
           <View style={[styles.locationBanner, { backgroundColor: c.warning + "15", borderColor: c.warning }]}>
@@ -530,69 +478,37 @@ export default function HospitalsScreen() {
         )}
 
         {coordsApprox && (
-          <View style={styles.cityRow}>
-            {CITY_FALLBACKS.map((city) => {
-              const active = fallbackCityId === city.id;
-              return (
-                <TouchableOpacity
-                  key={city.id}
-                  onPress={() => pickCity(city)}
-                  style={[
-                    styles.cityPill,
-                    {
-                      backgroundColor: active ? c.primary : c.card,
-                      borderColor: active ? c.primary : c.border,
-                    },
-                  ]}
-                >
-                  <Feather
-                    name="map-pin"
-                    size={11}
-                    color={active ? c.primaryForeground : c.mutedForeground}
-                  />
-                  <Text
-                    style={[
-                      styles.cityPillText,
-                      {
-                        color: active ? c.primaryForeground : c.foreground,
-                      },
-                    ]}
-                  >
-                    {city.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+          <FilterChipRow label={t("hospitals.cityLabel")} icon="map-pin">
+            {CITY_FALLBACKS.map((city) => (
+              <Chip
+                key={city.id}
+                active={fallbackCityId === city.id}
+                activeBg={c.primary}
+                onPress={() => pickCity(city)}
+                label={city.label}
+              />
+            ))}
+          </FilterChipRow>
         )}
 
         {governorates.length > 1 && (
-          <View style={{
-            flexDirection: "row", alignItems: "center", gap: 8,
-            backgroundColor: c.card, borderColor: c.border, borderWidth: 1,
-            borderRadius: 10, paddingHorizontal: 12,
-          }}>
-            <Feather name="map-pin" size={14} color={c.mutedForeground} />
-            <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: c.mutedForeground }}>
-              {t("hospitals.city")}
-            </Text>
-            <View style={{ flex: 1 }}>
-              <Picker
-                selectedValue={governorateFilter ?? "__all__"}
-                onValueChange={(v) =>
-                  setGovernorateFilter(v === "__all__" ? null : String(v))
-                }
-                style={{ color: c.foreground, backgroundColor: "transparent" }}
-                dropdownIconColor={c.mutedForeground}
-                mode="dropdown"
-              >
-                <Picker.Item label={t("hospitals.allCities")} value="__all__" />
-                {governorates.map((g) => (
-                  <Picker.Item key={g} label={g} value={g} />
-                ))}
-              </Picker>
-            </View>
-          </View>
+          <FilterChipRow label={t("hospitals.cityLabel")} icon="map-pin">
+            <Chip
+              active={governorateFilter === null}
+              activeBg={c.primary}
+              onPress={() => setGovernorateFilter(null)}
+              label={t("hospitals.allCities")}
+            />
+            {governorates.map((g) => (
+              <Chip
+                key={g}
+                active={governorateFilter === g}
+                activeBg={c.primary}
+                onPress={() => setGovernorateFilter(g)}
+                label={g}
+              />
+            ))}
+          </FilterChipRow>
         )}
       </View>
 
@@ -885,4 +801,100 @@ const styles = StyleSheet.create({
   actionText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
   emptyState: { paddingTop: 60, alignItems: "center", gap: 12 },
   emptyText: { fontSize: 14, fontFamily: "Inter_500Medium" },
+  chipRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  chipRowLabel: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    minWidth: 56,
+  },
+  chipRowLabelText: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  chipScroll: { flex: 1 },
+  chipScrollContent: {
+    gap: 6,
+    alignItems: "center",
+    paddingRight: 12,
+  },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  chipText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
 });
+
+function FilterChipRow({
+  label,
+  icon,
+  children,
+}: {
+  label: string;
+  icon: keyof typeof Feather.glyphMap;
+  children: React.ReactNode;
+}) {
+  const c = useColors();
+  return (
+    <View style={styles.chipRow}>
+      <View style={styles.chipRowLabel}>
+        <Feather name={icon} size={12} color={c.mutedForeground} />
+        <Text style={[styles.chipRowLabelText, { color: c.mutedForeground }]}>
+          {label}
+        </Text>
+      </View>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.chipScroll}
+        contentContainerStyle={styles.chipScrollContent}
+      >
+        {children}
+      </ScrollView>
+    </View>
+  );
+}
+
+function Chip({
+  active,
+  activeBg,
+  onPress,
+  label,
+}: {
+  active: boolean;
+  activeBg: string;
+  onPress: () => void;
+  label: string;
+}) {
+  const c = useColors();
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      style={[
+        styles.chip,
+        {
+          backgroundColor: active ? activeBg : c.card,
+          borderColor: active ? activeBg : c.border,
+        },
+      ]}
+    >
+      <Text
+        numberOfLines={1}
+        style={[
+          styles.chipText,
+          { color: active ? c.primaryForeground : c.foreground },
+        ]}
+      >
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+}
