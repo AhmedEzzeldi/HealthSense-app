@@ -177,9 +177,7 @@ export default function ResultsScreen() {
               style={{
                 color: c.warning,
                 fontFamily: "Inter_700Bold",
-                fontSize: 12,
-                textTransform: "uppercase",
-                letterSpacing: 0.3,
+                fontSize: 13,
                 marginBottom: 2,
               }}
             >

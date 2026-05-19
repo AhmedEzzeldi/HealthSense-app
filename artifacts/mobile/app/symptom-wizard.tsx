@@ -44,7 +44,8 @@ export default function SymptomWizardScreen() {
   const { t: _ttSummary } = useTranslation();
   useReadable(_ttSummary("a11y.symptomWizardSummary"));
   const c = useColors();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isRTL = i18n.dir() === "rtl";
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { addRecord } = useHistory();
@@ -611,11 +612,11 @@ export default function SymptomWizardScreen() {
     const noteParts: string[] = [];
     if (duration) noteParts.push(t("chat.notesDuration", { value: duration }));
     if (severity) noteParts.push(t("chat.notesSeverity", { value: severity }));
-    const transcript = messages
-      .filter((m) => m.role === "user")
-      .map((m) => m.content)
-      .join(" | ");
-    if (transcript) noteParts.push(t("chat.notesPatientSaid", { value: transcript }));
+    if (collectedSymptoms.length > 0) {
+      noteParts.push(
+        t("chat.notesTracked", { value: collectedSymptoms.join(", ") }),
+      );
+    }
     const notes = noteParts.join(" • ");
 
     const isPsych = isPsychDisease(results[0]?.disease ?? "");
@@ -784,14 +785,34 @@ export default function SymptomWizardScreen() {
         <TouchableOpacity
           style={[
             styles.analyzeBtn,
-            { backgroundColor: c.success, marginHorizontal: 12 },
+            {
+              backgroundColor: c.primary,
+              marginHorizontal: 12,
+              shadowColor: c.primary,
+              flexDirection: isRTL ? "row-reverse" : "row",
+            },
           ]}
           onPress={runAnalysis}
+          activeOpacity={0.85}
         >
-          <Feather name="cpu" size={16} color={c.successForeground} />
-          <Text style={[styles.analyzeText, { color: c.successForeground }]}>
-            {t("chat.analyzeBtn", { count: collectedSymptoms.length })}
-          </Text>
+          <View style={styles.analyzeIconWrap}>
+            <Feather name="activity" size={16} color={c.primary} />
+          </View>
+          <View style={styles.analyzeTextWrap}>
+            <Text
+              style={[styles.analyzeTitle, { textAlign: isRTL ? "right" : "left" }]}
+              numberOfLines={1}
+            >
+              {t("chat.analyzeBtnTitle")}
+            </Text>
+            <Text
+              style={[styles.analyzeSub, { textAlign: isRTL ? "right" : "left" }]}
+              numberOfLines={1}
+            >
+              {t("chat.analyzeBtnSub", { count: collectedSymptoms.length })}
+            </Text>
+          </View>
+          <Feather name={isRTL ? "arrow-left" : "arrow-right"} size={18} color="#fff" />
         </TouchableOpacity>
       )}
       {analyzing && (
@@ -1243,13 +1264,32 @@ const styles = StyleSheet.create({
   analyzeBtn: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
+    gap: 12,
     paddingVertical: 12,
-    borderRadius: 12,
+    paddingHorizontal: 14,
+    borderRadius: 14,
     marginBottom: 8,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    elevation: 3,
   },
-  analyzeText: { fontSize: 14, fontFamily: "Inter_700Bold" },
+  analyzeIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: "rgba(255,255,255,0.92)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  analyzeTextWrap: { flex: 1 },
+  analyzeTitle: { color: "#fff", fontSize: 15, fontFamily: "Inter_700Bold" },
+  analyzeSub: {
+    color: "rgba(255,255,255,0.85)",
+    fontSize: 11,
+    fontFamily: "Inter_500Medium",
+    marginTop: 1,
+  },
   analyzingRow: {
     flexDirection: "row",
     alignItems: "center",
