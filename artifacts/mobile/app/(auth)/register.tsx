@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppButton } from "@/components/AppButton";
 import { AppInput } from "@/components/AppInput";
+import { DateField } from "@/components/DateField";
 import { AuthLanguagePicker } from "@/components/AuthLanguagePicker";
 import { useAuth } from "@/context/AuthContext";
 import { useColors } from "@/hooks/useColors";
@@ -134,13 +135,11 @@ export default function RegisterScreen() {
           onChangeText={setPhone}
           keyboardType="phone-pad"
         />
-        <AppInput
+        <DateField
           label={`${t("auth.dateOfBirth")} *`}
-          leftIcon="calendar"
           placeholder="YYYY-MM-DD"
           value={dob}
-          onChangeText={setDob}
-          autoCapitalize="none"
+          onChange={setDob}
         />
 
         <Text style={[styles.fieldLabel, { color: c.foreground }]}>{`${t("auth.gender")} *`}</Text>

@@ -25,6 +25,7 @@ import {
   ensureNotificationPermission,
   getNativePushToken,
 } from "@/services/notificationService";
+import { DateField } from "@/components/DateField";
 
 export default function ProfileScreen() {
   const c = useColors();
@@ -249,15 +250,20 @@ export default function ProfileScreen() {
           onEdit={setPhone}
           placeholder={t("profile.addPhonePh")}
         />
-        <InfoRow
-          label={t("auth.dateOfBirth")}
-          value={editing ? undefined : user.dateOfBirth || t("common.notSet")}
-          icon="calendar"
-          editable={editing}
-          editValue={dob}
-          onEdit={setDob}
-          placeholder={t("profile.dobPh")}
-        />
+        {editing ? (
+          <DateField
+            label={t("auth.dateOfBirth")}
+            value={dob}
+            onChange={setDob}
+            placeholder={t("profile.dobPh")}
+          />
+        ) : (
+          <InfoRow
+            label={t("auth.dateOfBirth")}
+            value={user.dateOfBirth || t("common.notSet")}
+            icon="calendar"
+          />
+        )}
         {editing ? (
           <View style={{ gap: 6, marginTop: 4 }}>
             <Text style={[styles.subhead, { color: c.mutedForeground }]}>

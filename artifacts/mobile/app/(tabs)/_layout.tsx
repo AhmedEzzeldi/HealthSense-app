@@ -7,6 +7,7 @@ import { Platform, StyleSheet, View, useColorScheme } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/context/AuthContext";
+import { AgeRequiredModal } from "@/components/AgeRequiredModal";
 
 export default function TabLayout() {
   const colors = useColors();
@@ -20,6 +21,7 @@ export default function TabLayout() {
   const isDoctor = user?.role === "doctor";
 
   return (
+    <>
     <Tabs
       screenOptions={{
         tabBarActiveTintColor: colors.primary,
@@ -133,5 +135,7 @@ export default function TabLayout() {
         }}
       />
     </Tabs>
+    <AgeRequiredModal />
+    </>
   );
 }

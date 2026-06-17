@@ -1,0 +1,1 @@
+- [React Native Web quirks](web-rn-quirks.md) — datetimepicker/Alert.alert dont work on web; mobile app is previewed on web, verify there. Use DateField + utils/confirm.
