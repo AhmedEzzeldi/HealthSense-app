@@ -904,6 +904,11 @@ const en = {
     urgent: "Urgent",
     description:
       "Bring these to your appointment to help your doctor diagnose faster.",
+    aboutTitle: "About this condition",
+    specialist: "Specialist",
+    bodyArea: "Body area",
+    category: "Category",
+    icdCode: "ICD-10",
   },
   a11y: {
     readPage: "Read this page aloud",

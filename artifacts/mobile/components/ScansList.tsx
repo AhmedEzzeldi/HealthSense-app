@@ -11,20 +11,34 @@ interface ScanItem {
   urgency: "routine" | "soon" | "urgent";
 }
 
+interface DiseaseDetail {
+  disease: string;
+  category: string | null;
+  icdCategoryCode: string | null;
+  icdSpecificCode: string | null;
+  doctor: string | null;
+  bodyPart: string | null;
+}
+
 export function ScansList({ recordId }: { recordId: string }) {
   const c = useColors();
   const { t } = useTranslation();
   const [items, setItems] = useState<ScanItem[] | null>(null);
+  const [details, setDetails] = useState<DiseaseDetail[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const res = await api.get<{ recommendation: { items: ScanItem[] } }>(
-          `/scans/by-record/${encodeURIComponent(recordId)}`,
-        );
-        if (!cancelled) setItems(res.recommendation.items);
+        const res = await api.get<{
+          recommendation: { items: ScanItem[] };
+          diseaseDetails?: DiseaseDetail[];
+        }>(`/scans/by-record/${encodeURIComponent(recordId)}`);
+        if (!cancelled) {
+          setItems(res.recommendation.items);
+          setDetails(res.diseaseDetails ?? []);
+        }
       } catch {
         if (!cancelled) setItems([]);
       } finally {
@@ -79,7 +93,79 @@ export function ScansList({ recordId }: { recordId: string }) {
           </View>
         );
       })}
+
+      {details.length > 0 && (
+        <View style={[styles.about, { borderColor: c.border }]}>
+          <View style={styles.head}>
+            <Feather name="info" size={14} color={c.secondary} />
+            <Text style={[styles.aboutTitle, { color: c.foreground }]}>
+              {t("scans.aboutTitle")}
+            </Text>
+          </View>
+          {details.map((d) => (
+            <View key={d.disease} style={styles.aboutBlock}>
+              <Text style={[styles.aboutName, { color: c.foreground }]}>
+                {d.disease}
+              </Text>
+              {!!d.doctor && (
+                <DetailLine
+                  label={t("scans.specialist")}
+                  value={d.doctor}
+                  color={c.mutedForeground}
+                  strong={c.foreground}
+                />
+              )}
+              {!!d.bodyPart && (
+                <DetailLine
+                  label={t("scans.bodyArea")}
+                  value={d.bodyPart}
+                  color={c.mutedForeground}
+                  strong={c.foreground}
+                />
+              )}
+              {!!d.category && (
+                <DetailLine
+                  label={t("scans.category")}
+                  value={d.category}
+                  color={c.mutedForeground}
+                  strong={c.foreground}
+                />
+              )}
+              {!!(d.icdSpecificCode || d.icdCategoryCode) && (
+                <DetailLine
+                  label={t("scans.icdCode")}
+                  value={
+                    d.icdSpecificCode && d.icdCategoryCode
+                      ? `${d.icdSpecificCode} (${d.icdCategoryCode})`
+                      : (d.icdSpecificCode ?? d.icdCategoryCode ?? "")
+                  }
+                  color={c.mutedForeground}
+                  strong={c.foreground}
+                />
+              )}
+            </View>
+          ))}
+        </View>
+      )}
     </View>
+  );
+}
+
+function DetailLine({
+  label,
+  value,
+  color,
+  strong,
+}: {
+  label: string;
+  value: string;
+  color: string;
+  strong: string;
+}) {
+  return (
+    <Text style={[styles.detailLine, { color }]}>
+      {label}: <Text style={{ color: strong, fontFamily: "Inter_600SemiBold" }}>{value}</Text>
+    </Text>
   );
 }
 
@@ -99,4 +185,9 @@ const styles = StyleSheet.create({
   reason: { fontSize: 12, fontFamily: "Inter_400Regular", lineHeight: 16 },
   pill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 12 },
   pillText: { fontSize: 11, fontFamily: "Inter_700Bold" },
+  about: { borderTopWidth: 1, paddingTop: 12, marginTop: 2, gap: 10 },
+  aboutTitle: { fontSize: 13, fontFamily: "Inter_700Bold" },
+  aboutBlock: { gap: 3 },
+  aboutName: { fontSize: 13, fontFamily: "Inter_600SemiBold", marginBottom: 2 },
+  detailLine: { fontSize: 12, fontFamily: "Inter_400Regular", lineHeight: 18 },
 });

@@ -903,6 +903,11 @@ const ar: Translations = {
     soon: "قريباً",
     urgent: "عاجل",
     description: "أحضر هذه الفحوصات إلى موعدك لمساعدة طبيبك على تشخيص أسرع.",
+    aboutTitle: "عن هذه الحالة",
+    specialist: "الطبيب المختص",
+    bodyArea: "منطقة الجسم",
+    category: "الفئة",
+    icdCode: "ICD-10",
   },
   a11y: {
     readPage: "اقرأ هذه الصفحة بصوت عالٍ",

@@ -1,6 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
 import { seedHospitalsIfEmpty } from "./lib/seedHospitals";
+import { seedDiseasesIfMissing } from "./lib/seedDiseases";
 
 const rawPort = process.env["PORT"];
 
@@ -24,4 +25,5 @@ app.listen(port, async (err) => {
 
   logger.info({ port }, "Server listening");
   await seedHospitalsIfEmpty();
+  await seedDiseasesIfMissing();
 });

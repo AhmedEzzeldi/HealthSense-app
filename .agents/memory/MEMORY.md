@@ -1,1 +1,2 @@
 - [React Native Web quirks](web-rn-quirks.md) — datetimepicker/Alert.alert dont work on web; mobile app is previewed on web, verify there. Use DateField + utils/confirm.
+- [Scan recommendations caching](scan-recommendations-cache.md) — scan recs cached per history record; refresh on read or they serve stale items after diseases dataset changes.
