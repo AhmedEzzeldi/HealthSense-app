@@ -67,7 +67,7 @@ export function DateField({
   const locale = i18n.language === "ar" ? "ar-EG" : "en-US";
 
   const max = maxDate ?? new Date();
-  const min = minDate ?? new Date(1900, 0, 1);
+  const min = minDate ?? new Date(max.getFullYear() - 120, 0, 1);
   const selected = parse(value);
   const defaultView = useMemo(
     () => selected ?? new Date(max.getFullYear() - 18, max.getMonth(), 1),
