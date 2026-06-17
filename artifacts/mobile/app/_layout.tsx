@@ -108,13 +108,23 @@ function RootLayoutNav() {
   // back to the home tab.
   const lastUserId = useRef<string | null>(null);
   const lastRole = useRef<string | null>(null);
+  const didInit = useRef(false);
   useEffect(() => {
     if (isLoading) return;
     const currentId = user?.id ?? null;
     const currentRole = user?.role ?? null;
-    if (currentId === lastUserId.current && currentRole === lastRole.current) {
+    // Always run once after the initial auth load resolves so an
+    // unauthenticated launch is redirected to login (otherwise null===null
+    // would match the initial refs and skip navigation, leaving the user
+    // stranded on the home tab). After that, skip in-place user updates.
+    if (
+      didInit.current &&
+      currentId === lastUserId.current &&
+      currentRole === lastRole.current
+    ) {
       return; // same identity, nothing to do (e.g. profile field update)
     }
+    didInit.current = true;
     lastUserId.current = currentId;
     lastRole.current = currentRole;
     if (!user) {
