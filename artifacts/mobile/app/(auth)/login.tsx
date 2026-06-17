@@ -1,8 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import React, { useEffect, useState } from "react";
-import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -20,13 +18,11 @@ import { AuthLanguagePicker } from "@/components/AuthLanguagePicker";
 import { useAuth } from "@/context/AuthContext";
 import { useColors } from "@/hooks/useColors";
 
-WebBrowser.maybeCompleteAuthSession();
-
 export default function LoginScreen() {
   const c = useColors();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { login, googleLogin } = useAuth();
+  const { login } = useAuth();
   const params = useLocalSearchParams<{ resetSuccess?: string }>();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -41,12 +37,6 @@ export default function LoginScreen() {
   useEffect(() => {
     if (params.resetSuccess === "1") setInfo(t("auth.forgotSuccess"));
   }, [params.resetSuccess, t]);
-
-  async function handleGoogleToken(token: string) {
-    const res = await googleLogin(token);
-    // RootLayoutNav handles redirect by role; just surface errors here.
-    if (!res.success) setError(res.error || "Google sign-in failed.");
-  }
 
   async function handleLogin() {
     setError("");
@@ -234,17 +224,6 @@ export default function LoginScreen() {
             fullWidth
             style={{ marginTop: 8 }}
           />
-
-          <View style={styles.dividerRow}>
-            <View style={[styles.dividerLine, { backgroundColor: c.border }]} />
-            <Text style={[styles.dividerText, { color: c.mutedForeground }]}>or</Text>
-            <View style={[styles.dividerLine, { backgroundColor: c.border }]} />
-          </View>
-
-          <GoogleSignInButton
-            onToken={handleGoogleToken}
-            onError={setError}
-          />
         </View>
 
         <View style={styles.demoBox}>
@@ -325,22 +304,4 @@ const styles = StyleSheet.create({
   footer: { flexDirection: "row", justifyContent: "center", marginTop: 24 },
   footerText: { fontSize: 14, fontFamily: "Inter_400Regular" },
   footerLink: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
-  dividerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginVertical: 16,
-  },
-  dividerLine: { flex: 1, height: 1 },
-  dividerText: { fontSize: 12, fontFamily: "Inter_500Medium" },
-  googleBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  googleText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
 });
