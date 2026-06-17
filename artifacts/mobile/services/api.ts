@@ -3,6 +3,16 @@ import { Platform } from "react-native";
 function resolveApiBase(): string {
   const explicit = process.env.EXPO_PUBLIC_API_URL;
   if (explicit) return explicit.replace(/\/$/, "");
+  // Production web build: served on the same domain as the API, so requests to
+  // `/api` are routed to the API server by the shared proxy. Use the current
+  // origin instead of a baked-in dev domain.
+  if (
+    Platform.OS === "web" &&
+    typeof window !== "undefined" &&
+    process.env.NODE_ENV === "production"
+  ) {
+    return window.location.origin;
+  }
   const devDomain = process.env.EXPO_PUBLIC_DOMAIN;
   if (devDomain) {
     const proto =

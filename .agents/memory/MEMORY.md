@@ -1,1 +1,2 @@
 - [Google sign-in redirect](google-signin-redirect.md) — redirect_uri_mismatch is a Google Console config issue; web origin is the `.picard.replit.dev` host (no `expo.`), changes on deploy.
+- [Expo web deploy](expo-web-deploy.md) — Replit expo artifact publishes as an Expo Go QR page by default; convert build/serve to `expo export --platform web` for a real browser site.
