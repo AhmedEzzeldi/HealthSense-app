@@ -15,6 +15,7 @@ import voiceTranscribeRouter from "./voice-transcribe";
 import reportsRouter from "./reports";
 import usersListRouter from "./users-list";
 import subscriptionsRouter from "./subscriptions";
+import diagnosisFeedbackRouter from "./diagnosisFeedback";
 
 const router: IRouter = Router();
 
@@ -34,5 +35,6 @@ router.use("/voice", voiceTranscribeRouter);
 router.use("/reports", reportsRouter);
 router.use("/users", usersListRouter);
 router.use("/subscriptions", subscriptionsRouter);
+router.use("/feedback", diagnosisFeedbackRouter);
 
 export default router;

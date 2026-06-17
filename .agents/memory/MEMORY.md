@@ -1,2 +1,3 @@
 - [React Native Web quirks](web-rn-quirks.md) — datetimepicker/Alert.alert dont work on web; mobile app is previewed on web, verify there. Use DateField + utils/confirm.
 - [Scan recommendations caching](scan-recommendations-cache.md) — scan recs cached per history record; refresh on read or they serve stale items after diseases dataset changes.
+- [API actor identity pattern](api-actor-identity.md) — app-wide intentional: routes take actor id from req body/query, no auth middleware. Don't "fix" per-route; matches admin/audit/subs/feedback.

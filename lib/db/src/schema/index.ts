@@ -16,3 +16,4 @@ export * from "./appointments";
 export * from "./fileAttachments";
 export * from "./scanRecommendations";
 export * from "./subscriptions";
+export * from "./diagnosisFeedback";

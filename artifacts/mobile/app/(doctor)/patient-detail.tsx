@@ -18,6 +18,11 @@ import { useTranslation } from "react-i18next";
 import { api } from "@/services/api";
 import { useColors } from "@/hooks/useColors";
 import { useToast } from "@/components/Toast";
+import { useAuth } from "@/context/AuthContext";
+import {
+  DiagnosisFeedbackCard,
+  type DiagnosisFeedback,
+} from "@/components/DiagnosisFeedbackCard";
 
 interface PatientUser {
   id: string;
@@ -119,10 +124,12 @@ export default function PatientDetailScreen() {
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const params = useLocalSearchParams<{ patientId: string }>();
+  const { user } = useAuth();
   const topPaddingWeb = Platform.OS === "web" ? 67 : 0;
 
   const [patient, setPatient] = useState<PatientUser | null>(null);
   const [records, setRecords] = useState<HistoryRecord[]>([]);
+  const [feedback, setFeedback] = useState<Record<string, DiagnosisFeedback>>({});
   const [loading, setLoading] = useState(true);
   const [printing, setPrinting] = useState(false);
 
@@ -138,13 +145,21 @@ export default function PatientDetailScreen() {
         );
         setPatient(res.patient);
         setRecords(res.records);
+        if (user?.id) {
+          const fb = await api
+            .get<{ feedback: Record<string, DiagnosisFeedback> }>(
+              `/feedback/doctor/${encodeURIComponent(user.id)}/patient/${encodeURIComponent(params.patientId)}`,
+            )
+            .catch(() => ({ feedback: {} }));
+          setFeedback(fb.feedback ?? {});
+        }
       } catch (e) {
         toast.error(t("doctor.couldNotLoadPatient"));
       } finally {
         setLoading(false);
       }
     })();
-  }, [params.patientId, toast, t]);
+  }, [params.patientId, toast, t, user?.id]);
 
   async function exportPdf() {
     if (!patient) return;
@@ -322,6 +337,16 @@ export default function PatientDetailScreen() {
                     </Text>
                   </View>
                 ))}
+                {user?.id && (
+                  <DiagnosisFeedbackCard
+                    historyRecordId={r.id}
+                    doctorUserId={user.id}
+                    existing={feedback[r.id]}
+                    onSaved={(fb) =>
+                      setFeedback((prev) => ({ ...prev, [r.id]: fb }))
+                    }
+                  />
+                )}
               </View>
             );
           })

@@ -21,7 +21,25 @@ import { useToast } from "@/components/Toast";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/services/api";
 
-type Tab = "dashboard" | "users" | "diseases" | "models" | "audit" | "flags" | "subs";
+type Tab = "dashboard" | "users" | "diseases" | "models" | "audit" | "flags" | "feedback" | "subs";
+
+interface DiagnosisFeedbackItem {
+  id: string;
+  historyRecordId: string;
+  assessment: "correct" | "incorrect" | "partially";
+  predictedDisease: string | null;
+  correctedDiagnosis: string | null;
+  note: string | null;
+  adminStatus: "new" | "reviewed" | "actioned";
+  adminNote: string | null;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  doctorName: string | null;
+  doctorSpecialty: string | null;
+  patientName: string | null;
+}
 
 interface AdminSubPayment {
   id: string;
@@ -160,11 +178,12 @@ export default function AdminScreen() {
   const [symptoms, setSymptoms] = useState<Symptom[]>([]);
   const [models, setModels] = useState<MlModel[]>([]);
   const [flags, setFlags] = useState<ContentFlag[]>([]);
+  const [feedback, setFeedback] = useState<DiagnosisFeedbackItem[]>([]);
   const [loaded, setLoaded] = useState(false);
 
   const loadAll = useCallback(async () => {
     try {
-      const [s, u, l, d, sy, m, f] = await Promise.all([
+      const [s, u, l, d, sy, m, f, fb] = await Promise.all([
         api.get<{ stats: DashboardStats }>("/admin/dashboard-stats"),
         api.get<{ users: AdminUser[] }>("/admin/users"),
         api.get<{ logs: AuditLog[] }>("/admin/audit-logs"),
@@ -172,6 +191,9 @@ export default function AdminScreen() {
         api.get<{ symptoms: Symptom[] }>("/admin/symptoms"),
         api.get<{ models: MlModel[] }>("/admin/models"),
         api.get<{ flags: ContentFlag[] }>("/chat/flags").catch(() => ({ flags: [] })),
+        api
+          .get<{ feedback: DiagnosisFeedbackItem[] }>("/feedback/admin")
+          .catch(() => ({ feedback: [] })),
       ]);
       setStats(s.stats);
       setUsers(u.users);
@@ -180,6 +202,7 @@ export default function AdminScreen() {
       setSymptoms(sy.symptoms);
       setModels(m.models);
       setFlags(f.flags ?? []);
+      setFeedback(fb.feedback ?? []);
     } catch (e) {
       console.warn("[admin] load failed", (e as Error).message);
     } finally {
@@ -198,6 +221,7 @@ export default function AdminScreen() {
   }, [loadAll]);
 
   const unresolvedFlagCount = flags.filter((f) => !f.resolved).length;
+  const newFeedbackCount = feedback.filter((f) => f.adminStatus === "new").length;
 
   const tabs: { key: Tab; label: string; icon: keyof typeof Feather.glyphMap }[] = [
     { key: "dashboard", label: tt("admin.tabDashboard"), icon: "grid" },
@@ -212,6 +236,14 @@ export default function AdminScreen() {
           ? tt("admin.tabFlagsCount", { count: unresolvedFlagCount })
           : tt("admin.tabFlags"),
       icon: "alert-octagon",
+    },
+    {
+      key: "feedback",
+      label:
+        newFeedbackCount > 0
+          ? tt("adminFeedback.tabCount", { count: newFeedbackCount })
+          : tt("adminFeedback.tab"),
+      icon: "message-square",
     },
     { key: "subs", label: tt("adminSubs.tab"), icon: "credit-card" },
   ];
@@ -336,6 +368,13 @@ export default function AdminScreen() {
         )}
         {loaded && activeTab === "flags" && (
           <FlagsTab flags={flags} onAction={flagAction} />
+        )}
+        {loaded && activeTab === "feedback" && (
+          <FeedbackTab
+            feedback={feedback}
+            adminName={user?.name}
+            onChanged={loadAll}
+          />
         )}
         {activeTab === "subs" && <SubsTab adminId={user?.id} adminName={user?.name} />}
       </ScrollView>
@@ -1648,6 +1687,205 @@ function AuditTab({
   );
 }
 
+function FeedbackTab({
+  feedback,
+  adminName,
+  onChanged,
+}: {
+  feedback: DiagnosisFeedbackItem[];
+  adminName?: string | null;
+  onChanged: () => Promise<void> | void;
+}) {
+  const c = useColors();
+  const { t } = useTranslation();
+  const toast = useToast();
+  const [filter, setFilter] = useState<"all" | "new" | "incorrect">("new");
+
+  const filtered = feedback.filter((f) => {
+    if (filter === "new") return f.adminStatus === "new";
+    if (filter === "incorrect") return f.assessment !== "correct";
+    return true;
+  });
+
+  const filters: { key: "all" | "new" | "incorrect"; label: string }[] = [
+    { key: "new", label: t("adminFeedback.filterNew") },
+    { key: "incorrect", label: t("adminFeedback.filterIncorrect") },
+    { key: "all", label: t("adminFeedback.filterAll") },
+  ];
+
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={{ color: c.mutedForeground, fontSize: 12, fontFamily: "Inter_400Regular", lineHeight: 17 }}>
+        {t("adminFeedback.intro")}
+      </Text>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        {filters.map((f) => (
+          <TouchableOpacity
+            key={f.key}
+            onPress={() => setFilter(f.key)}
+            style={[
+              styles.tab,
+              filter === f.key
+                ? { backgroundColor: c.primary, borderColor: c.primary }
+                : { borderColor: c.border },
+            ]}
+          >
+            <Text
+              style={[
+                styles.tabLabel,
+                { color: filter === f.key ? "#fff" : c.mutedForeground },
+              ]}
+            >
+              {f.label}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {filtered.length === 0 && (
+        <Text style={{ color: c.mutedForeground, textAlign: "center", paddingVertical: 20 }}>
+          {t("adminFeedback.empty")}
+        </Text>
+      )}
+
+      {filtered.map((f) => (
+        <FeedbackRow key={f.id} item={f} adminName={adminName} onChanged={onChanged} />
+      ))}
+    </View>
+  );
+}
+
+function FeedbackRow({
+  item: f,
+  adminName,
+  onChanged,
+}: {
+  item: DiagnosisFeedbackItem;
+  adminName?: string | null;
+  onChanged: () => Promise<void> | void;
+}) {
+  const c = useColors();
+  const { t } = useTranslation();
+  const toast = useToast();
+  const [adminNote, setAdminNote] = useState(f.adminNote ?? "");
+  const [busy, setBusy] = useState(false);
+
+  const assessColor =
+    f.assessment === "correct"
+      ? c.success
+      : f.assessment === "partially"
+        ? c.warning
+        : c.destructive;
+
+  async function review(adminStatus: "reviewed" | "actioned") {
+    setBusy(true);
+    try {
+      await api.patch(`/feedback/${f.id}/review`, {
+        adminStatus,
+        adminNote: adminNote.trim() || null,
+        reviewedByName: adminName ?? null,
+      });
+      toast.success(t("adminFeedback.updated"));
+      await onChanged();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={[styles.auditCard, { backgroundColor: c.card, borderColor: c.border, flexDirection: "column", alignItems: "stretch", gap: 8 }]}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <View style={[styles.fbPill, { backgroundColor: assessColor + "20" }]}>
+          <Text style={[styles.fbPillText, { color: assessColor }]}>
+            {t(`doctorFeedback.${f.assessment}`)}
+          </Text>
+        </View>
+        {f.adminStatus !== "new" && (
+          <View style={[styles.fbPill, { backgroundColor: c.secondary + "20" }]}>
+            <Text style={[styles.fbPillText, { color: c.secondary }]}>
+              {t(`adminFeedback.status_${f.adminStatus}`)}
+            </Text>
+          </View>
+        )}
+        <Text style={{ flex: 1, textAlign: "right", color: c.mutedForeground, fontSize: 11, fontFamily: "Inter_400Regular" }}>
+          {fmtDateTime(f.updatedAt)}
+        </Text>
+      </View>
+
+      <Text style={{ color: c.foreground, fontSize: 14, fontFamily: "Inter_600SemiBold" }}>
+        {t("adminFeedback.aiPredicted")}: {f.predictedDisease ?? "—"}
+      </Text>
+      {f.assessment !== "correct" && f.correctedDiagnosis && (
+        <Text style={{ color: c.foreground, fontSize: 13, fontFamily: "Inter_400Regular" }}>
+          {t("adminFeedback.doctorSays")}: {f.correctedDiagnosis}
+        </Text>
+      )}
+      {f.note ? (
+        <Text style={{ color: c.mutedForeground, fontSize: 12, fontFamily: "Inter_400Regular", lineHeight: 17 }}>
+          “{f.note}”
+        </Text>
+      ) : null}
+      <Text style={{ color: c.mutedForeground, fontSize: 11, fontFamily: "Inter_400Regular" }}>
+        {t("adminFeedback.by", {
+          doctor: f.doctorName ?? "—",
+          patient: f.patientName ?? "—",
+        })}
+      </Text>
+
+      <TextInput
+        value={adminNote}
+        onChangeText={setAdminNote}
+        placeholder={t("adminFeedback.adminNotePh")}
+        placeholderTextColor={c.mutedForeground}
+        multiline
+        style={{
+          borderWidth: 1,
+          borderColor: c.border,
+          borderRadius: 10,
+          paddingHorizontal: 12,
+          paddingVertical: 10,
+          minHeight: 52,
+          textAlignVertical: "top",
+          color: c.foreground,
+          backgroundColor: c.background,
+          fontSize: 13,
+          fontFamily: "Inter_400Regular",
+        }}
+      />
+      {f.reviewedByName ? (
+        <Text style={{ color: c.mutedForeground, fontSize: 11, fontFamily: "Inter_400Regular" }}>
+          {t("adminFeedback.reviewedBy", { name: f.reviewedByName })}
+        </Text>
+      ) : null}
+
+      <View style={{ flexDirection: "row", gap: 8, marginTop: 2 }}>
+        <TouchableOpacity
+          disabled={busy}
+          onPress={() => review("reviewed")}
+          style={[styles.fbBtn, { borderColor: c.border, opacity: busy ? 0.6 : 1 }]}
+        >
+          <Feather name="check" size={13} color={c.foreground} />
+          <Text style={[styles.fbBtnText, { color: c.foreground }]}>
+            {t("adminFeedback.markReviewed")}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          disabled={busy}
+          onPress={() => review("actioned")}
+          style={[styles.fbBtn, { backgroundColor: c.primary, borderColor: c.primary, opacity: busy ? 0.6 : 1 }]}
+        >
+          <Feather name="tool" size={13} color="#fff" />
+          <Text style={[styles.fbBtnText, { color: "#fff" }]}>
+            {t("adminFeedback.markActioned")}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
 interface HospitalLite {
   id: string;
   name: string;
@@ -2457,6 +2695,19 @@ const styles = StyleSheet.create({
   auditAction: { fontSize: 13, fontFamily: "Inter_600SemiBold", marginBottom: 2 },
   auditTarget: { fontSize: 12, fontFamily: "Inter_400Regular", marginBottom: 2 },
   auditMeta: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  fbPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
+  fbPillText: { fontSize: 10, fontFamily: "Inter_700Bold", textTransform: "uppercase" },
+  fbBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  fbBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
