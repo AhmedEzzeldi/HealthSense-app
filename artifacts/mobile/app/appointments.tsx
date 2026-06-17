@@ -92,6 +92,48 @@ export default function AppointmentsScreen() {
     }
   }
 
+  async function deleteOne(a: Appointment) {
+    const ok = await confirm({
+      title: t("appointments.deleteTitle"),
+      message: t("appointments.deleteMsg"),
+      destructive: true,
+      confirmText: t("common.delete"),
+    });
+    if (!ok) return;
+    try {
+      await api.delete(
+        `/appointments/${a.id}?actorId=${encodeURIComponent(user!.id)}`,
+      );
+      toast.success(t("appointments.deleted"));
+      load();
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+
+  async function clearAll() {
+    const ok = await confirm({
+      title: t("appointments.clearTitle"),
+      message: t("appointments.clearMsg"),
+      destructive: true,
+      confirmText: t("appointments.clearAll"),
+    });
+    if (!ok) return;
+    try {
+      await api.delete(
+        `/appointments/patient/${encodeURIComponent(user!.id)}/clear`,
+      );
+      toast.success(t("appointments.cleared"));
+      load();
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+
+  const hasClearable = list.some(
+    (a) => a.status !== "booked" || new Date(a.startsAt).getTime() < Date.now(),
+  );
+
   return (
     <View style={[styles.flex, { backgroundColor: c.background }]}>
       <View
@@ -110,7 +152,15 @@ export default function AppointmentsScreen() {
         <Text style={[styles.title, { color: c.foreground }]} numberOfLines={1}>
           {t("clinics.upcoming")}
         </Text>
-        <View style={{ width: 30 }} />
+        {hasClearable ? (
+          <TouchableOpacity onPress={clearAll} hitSlop={8} style={{ minWidth: 30, alignItems: "flex-end" }}>
+            <Text style={[styles.clearText, { color: c.destructive }]} numberOfLines={1}>
+              {t("appointments.clearAll")}
+            </Text>
+          </TouchableOpacity>
+        ) : (
+          <View style={{ width: 30 }} />
+        )}
       </View>
 
       {loading ? (
@@ -125,6 +175,8 @@ export default function AppointmentsScreen() {
           renderItem={({ item }) => {
             const dt = new Date(item.startsAt);
             const cancelled = item.status === "cancelled";
+            const isPast = dt.getTime() < Date.now();
+            const deletable = item.status !== "booked" || isPast;
             return (
               <View
                 style={[
@@ -157,7 +209,7 @@ export default function AppointmentsScreen() {
                     {dt.toLocaleString(i18n.language === "ar" ? "ar-EG" : "en-US")}
                   </Text>
                 </View>
-                {!cancelled && (
+                {!cancelled && !isPast && (
                   <View style={styles.actions}>
                     <TouchableOpacity
                       onPress={() => setQrFor(item)}
@@ -175,6 +227,19 @@ export default function AppointmentsScreen() {
                       <Feather name="x" size={13} color={c.foreground} />
                       <Text style={[styles.btnText, { color: c.foreground }]}>
                         {t("common.cancel")}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+                {deletable && (
+                  <View style={styles.actions}>
+                    <TouchableOpacity
+                      onPress={() => deleteOne(item)}
+                      style={[styles.btn, { backgroundColor: c.destructive + "15", borderWidth: 1, borderColor: c.destructive + "40" }]}
+                    >
+                      <Feather name="trash-2" size={13} color={c.destructive} />
+                      <Text style={[styles.btnText, { color: c.destructive }]}>
+                        {t("common.delete")}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -248,6 +313,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   title: { flex: 1, textAlign: "center", fontSize: 16, fontFamily: "Inter_700Bold" },
+  clearText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   card: { borderRadius: 14, borderWidth: 1, padding: 14, gap: 6 },
   cardHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },

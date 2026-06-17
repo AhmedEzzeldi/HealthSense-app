@@ -203,6 +203,67 @@ router.get("/doctor/patient/:patientId/history", async (req, res) => {
   res.json({ patient, records });
 });
 
+// Patient: clear all cancelled + past appointments (keeps upcoming booked ones)
+router.delete("/patient/:patientId/clear", async (req, res) => {
+  const { patientId } = req.params;
+  const actorId = String(req.query.actorId || (req.body && req.body.actorId) || "");
+  if (!actorId) return res.status(400).json({ error: "actorId required" });
+  if (actorId !== patientId) return res.status(403).json({ error: "Forbidden" });
+  const all = await db
+    .select()
+    .from(appointmentsTable)
+    .where(eq(appointmentsTable.patientId, patientId));
+  const now = Date.now();
+  const toDelete = all.filter(
+    (a) => a.status !== "booked" || new Date(a.startsAt).getTime() < now,
+  );
+  for (const a of toDelete) {
+    await db.delete(appointmentsTable).where(eq(appointmentsTable.id, a.id));
+  }
+  await db.insert(auditLogsTable).values({
+    id: randomId("aud"),
+    userId: patientId,
+    userName: null,
+    action: "appointment.clear",
+    target: patientId,
+    meta: { count: toDelete.length },
+  });
+  res.json({ success: true, deleted: toDelete.length });
+});
+
+// Patient: delete a single appointment (must be cancelled or in the past)
+router.delete("/:id", async (req, res) => {
+  const { id } = req.params;
+  const actorId = String(req.query.actorId || (req.body && req.body.actorId) || "");
+  if (!actorId) return res.status(400).json({ error: "actorId required" });
+  const rows = await db
+    .select()
+    .from(appointmentsTable)
+    .where(eq(appointmentsTable.id, id))
+    .limit(1);
+  if (!rows.length) return res.status(404).json({ error: "Not found" });
+  const apt = rows[0]!;
+  if (apt.patientId !== actorId) {
+    return res.status(403).json({ error: "Forbidden" });
+  }
+  const isPast = new Date(apt.startsAt).getTime() < Date.now();
+  if (apt.status === "booked" && !isPast) {
+    return res
+      .status(400)
+      .json({ error: "Cancel the appointment before deleting it" });
+  }
+  await db.delete(appointmentsTable).where(eq(appointmentsTable.id, id));
+  await db.insert(auditLogsTable).values({
+    id: randomId("aud"),
+    userId: actorId || null,
+    userName: null,
+    action: "appointment.delete",
+    target: id,
+    meta: {},
+  });
+  res.json({ success: true });
+});
+
 router.patch("/:id/cancel", async (req, res) => {
   const { id } = req.params;
   const { actorId, actorName } = req.body || {};

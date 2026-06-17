@@ -594,6 +594,13 @@ const en = {
     cancelled: "Cancelled",
     clinic: "Clinic",
     qr: "QR",
+    deleteTitle: "Delete Appointment",
+    deleteMsg: "This appointment will be permanently removed. This cannot be undone.",
+    deleted: "Appointment deleted",
+    clearAll: "Clear All",
+    clearTitle: "Clear Appointments",
+    clearMsg: "This removes all cancelled and past appointments. Upcoming bookings are kept. This cannot be undone.",
+    cleared: "Appointments cleared",
   },
   languages: {
     en: "English",
