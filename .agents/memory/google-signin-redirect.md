@@ -11,6 +11,8 @@ The mobile app uses `expo-auth-session/providers/google` (`GoogleSignInButton.ts
 
 **Why it fails:** `Error 400: redirect_uri_mismatch` is a Google Cloud Console config issue, not a code bug. The origin must be registered on the OAuth 2.0 **Web** client under BOTH *Authorized JavaScript origins* and *Authorized redirect URIs*.
 
+**Second gotcha — stale client_id:** `EXPO_PUBLIC_*` values can live in TWO places: a Replit Secret AND the `.replit` `[userenv.shared]` block (plaintext). The `.replit` value wins, so updating only the Secret leaves the app sending the old client_id. Update both (or just the `[userenv.shared]` value via `setEnvVars({environment:"shared"})` since a public client_id is not sensitive). Metro also inlines `EXPO_PUBLIC_*` at bundle time and caches it — clear Metro cache (rm `node_modules/.cache`, `/tmp/metro-*`, `/tmp/haste-map-*`) and restart, or the rebuilt bundle keeps the old value.
+
 **How to apply / fix:**
 - Get the exact value at runtime — the button logs `[google-signin] redirect_uri = ...` to the console on press, and surfaces it in the error message. Do not hardcode/guess it; the dev preview origin changes per repl session.
 - Register that origin in Google Cloud Console → APIs & Services → Credentials → the Web OAuth client. Wait ~5 min.

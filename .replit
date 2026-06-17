@@ -49,4 +49,4 @@ channel = "stable-25_05"
 [userenv]
 
 [userenv.shared]
-EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = "498247433766-e41ec5l4lf5fu3qt1mkd5fk3e5js7qmr.apps.googleusercontent.com"
+EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = "158453165643-3tglanpd5dosrb3mn55phe8mkj384mat.apps.googleusercontent.com"
