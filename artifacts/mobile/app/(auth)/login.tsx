@@ -226,25 +226,6 @@ export default function LoginScreen() {
           />
         </View>
 
-        <View style={styles.demoBox}>
-          <Text style={[styles.demoTitle, { color: c.mutedForeground }]}>Demo Credentials</Text>
-          <TouchableOpacity
-            onPress={() => { setEmail("sara@example.com"); setPassword("patient123"); }}
-          >
-            <Text style={[styles.demoLink, { color: c.primary }]}>Patient: sara@example.com / patient123</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => { setEmail("admin@healthsense.ai"); setPassword("admin123"); }}
-          >
-            <Text style={[styles.demoLink, { color: c.secondary }]}>Admin: admin@healthsense.ai / admin123</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => { setEmail("dr.heba.tawfik.behman@healthsense.ai"); setPassword("doctor123"); }}
-          >
-            <Text style={[styles.demoLink, { color: c.primary }]}>Doctor: dr.heba.tawfik.behman@healthsense.ai / doctor123</Text>
-          </TouchableOpacity>
-        </View>
-
         <View style={styles.footer}>
           <Text style={[styles.footerText, { color: c.mutedForeground }]}>
             {t("auth.noAccount")}{" "}
@@ -292,15 +273,6 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   errorText: { fontSize: 13, fontFamily: "Inter_400Regular", flex: 1 },
-  demoBox: {
-    marginTop: 28,
-    padding: 14,
-    borderRadius: 12,
-    backgroundColor: "#F0F4FF",
-    gap: 6,
-  },
-  demoTitle: { fontSize: 12, fontFamily: "Inter_600SemiBold", marginBottom: 4 },
-  demoLink: { fontSize: 12, fontFamily: "Inter_400Regular" },
   footer: { flexDirection: "row", justifyContent: "center", marginTop: 24 },
   footerText: { fontSize: 14, fontFamily: "Inter_400Regular" },
   footerLink: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
